@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Secrets & local config
+.env
+.streamlit/secrets.toml
+
+# Generated artifacts, cached datasets & exports
+*.log
+*.tmp
+data/raw/*.csv
+data/processed/*.parquet
+exports/*.pdf
+exports/*.docx
+exports/*.png
+exports/*.svg
+
+# OS files
+.DS_Store
+Thumbs.db

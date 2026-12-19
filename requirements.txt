@@ -1,0 +1,28 @@
+# Core Data Layer (Task A)
+duckdb==1.2.1
+pyarrow==19.0.1
+pandas==2.2.3
+numpy==2.2.4
+
+# LLM HTTP Client & Configuration (Task B — built from scratch, no chatbot frameworks)
+httpx==0.28.1
+python-dotenv==1.1.0
+
+# Visualization & Dashboard UI (Task C)
+streamlit==1.44.1
+plotly==6.0.1
+matplotlib==3.10.1
+kaleido==0.2.1
+statsmodels==0.14.4
+
+# Report Exporting (Task C4)
+reportlab==4.3.1
+python-docx==1.1.2
+Pillow==11.1.0
+
+# Advanced ML Features (Task D3 Anomaly Detection)
+scikit-learn==1.6.1
+scipy==1.15.2
+
+# Testing & Quality
+pytest==8.3.5
