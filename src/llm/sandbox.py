@@ -1,0 +1,323 @@
+"""Task B2 — Sandboxed Python/pandas code execution namespace with AST security validation.
+
+Security Rationale (Documented per Section 7.2):
+Executing LLM-generated code carries code-injection, data-exfiltration, and host-compromise
+risks. This module enforces defense-in-depth across three layers:
+
+1. **Static AST Allowlist/Blocklist Inspection (`validate_code_ast`):**
+   Parses the code into an Abstract Syntax Tree before execution and strictly blocks:
+   - All `import` / `from ... import` statements (`ast.Import`, `ast.ImportFrom`)
+   - Scope-escaping / structural constructs (`Global`, `Nonlocal`, `ClassDef`, `With`, `AsyncWith`)
+   - Dunder attribute traversal (`__*__`) used in Python sandbox escapes (e.g., `__subclasses__`)
+   - Forbidden builtins and system/network identifiers (`open`, `eval`, `exec`, `compile`,
+     `__import__`, `getattr`, `setattr`, `delattr`, `globals`, `locals`, `os`, `sys`,
+     `subprocess`, `socket`, `urllib`, `requests`, `httpx`, `pathlib`, `shutil`, `pickle`)
+   - Dangerous pandas/numpy I/O & code-eval methods (`read_csv`, `read_parquet`, `read_html`,
+     `to_csv`, `to_pickle`, `to_sql`, `eval`, `query`, `load`, `save`, `fromfile`)
+
+2. **Restricted Execution Namespace (`SAFE_BUILTINS`):**
+   Replaces `__builtins__` with a minimal allowlist of pure Python helper functions
+   (`len`, `min`, `max`, `sum`, `round`, `sorted`, `abs`, `range`, `list`, `dict`, `set`,
+   `tuple`, `str`, `int`, `float`, `bool`, `enumerate`, `zip`, `any`, `all`, `isinstance`)
+   and passes a defensive deep copy of `df` so live application state cannot be mutated.
+
+3. **Execution Timeout Guard:**
+   Executes the compiled code object inside a bounded worker thread with a configurable
+   wall-clock timeout (default 5.0 seconds) to guard against accidental infinite loops.
+"""
+
+from __future__ import annotations
+
+import ast
+import concurrent.futures
+import re
+import time
+from dataclasses import dataclass
+from typing import Any, Dict, Optional, Set
+
+import numpy as np
+import pandas as pd
+
+# Strict allowlist of pure, side-effect-free Python builtins
+SAFE_BUILTINS: Dict[str, Any] = {
+    "abs": abs,
+    "all": all,
+    "any": any,
+    "bool": bool,
+    "dict": dict,
+    "enumerate": enumerate,
+    "float": float,
+    "int": int,
+    "isinstance": isinstance,
+    "len": len,
+    "list": list,
+    "max": max,
+    "min": min,
+    "pow": pow,
+    "range": range,
+    "round": round,
+    "set": set,
+    "sorted": sorted,
+    "str": str,
+    "sum": sum,
+    "tuple": tuple,
+    "zip": zip,
+}
+
+# Identifiers strictly forbidden anywhere in LLM-generated ASTs
+FORBIDDEN_NAMES: Set[str] = {
+    "__import__",
+    "__builtins__",
+    "__loader__",
+    "__spec__",
+    "open",
+    "exec",
+    "eval",
+    "compile",
+    "input",
+    "breakpoint",
+    "getattr",
+    "setattr",
+    "delattr",
+    "hasattr",
+    "globals",
+    "locals",
+    "vars",
+    "dir",
+    "memoryview",
+    "type",
+    "object",
+    "super",
+    "os",
+    "sys",
+    "subprocess",
+    "socket",
+    "urllib",
+    "requests",
+    "httpx",
+    "http",
+    "pathlib",
+    "shutil",
+    "pickle",
+    "marshal",
+    "importlib",
+    "ctypes",
+    "builtins",
+    "duckdb",
+}
+
+# Dangerous pandas / numpy / object methods blocked to prevent file I/O, network fetches, or eval
+FORBIDDEN_ATTRIBUTES: Set[str] = {
+    "read_csv",
+    "read_parquet",
+    "read_excel",
+    "read_json",
+    "read_html",
+    "read_sql",
+    "read_sql_query",
+    "read_sql_table",
+    "read_pickle",
+    "read_feather",
+    "read_hdf",
+    "read_table",
+    "read_fwf",
+    "read_clipboard",
+    "to_csv",
+    "to_parquet",
+    "to_excel",
+    "to_json",
+    "to_html",
+    "to_sql",
+    "to_pickle",
+    "to_feather",
+    "to_hdf",
+    "to_clipboard",
+    "eval",
+    "query",
+    "system",
+    "popen",
+    "spawn",
+    "load",
+    "save",
+    "savez",
+    "savetxt",
+    "loadtxt",
+    "fromfile",
+    "tofile",
+    "memmap",
+}
+
+FORBIDDEN_AST_NODES = (
+    ast.Import,
+    ast.ImportFrom,
+    ast.Global,
+    ast.Nonlocal,
+    ast.ClassDef,
+    ast.With,
+    ast.AsyncWith,
+    ast.AsyncFunctionDef,
+    ast.AsyncFor,
+)
+
+
+class SandboxSecurityError(SecurityError if hasattr(__builtins__, "SecurityError") else Exception):
+    """Raised when generated code violates the AST sandbox security policy."""
+
+
+@dataclass
+class SandboxExecutionResult:
+    """Outcome of executing LLM-generated code inside the restricted sandbox."""
+
+    success: bool
+    result_df: Optional[pd.DataFrame] = None
+    raw_result: Any = None
+    error: Optional[str] = None
+    security_blocked: bool = False
+    elapsed_ms: float = 0.0
+    cleaned_code: str = ""
+
+
+def extract_python_code(raw_llm_output: str) -> str:
+    """Extract Python source code from Markdown fences if present."""
+    match = re.search(r"```(?:python|py)?\s*\n(.*?)```", raw_llm_output, flags=re.DOTALL | re.IGNORECASE)
+    if match:
+        return match.group(1).strip()
+    return raw_llm_output.strip().strip("`").strip()
+
+
+def validate_code_ast(code: str) -> ast.Module:
+    """Parse and statically audit generated Python code against the security policy.
+
+    Raises SandboxSecurityError if any disallowed construct, import, dunder attribute,
+    forbidden identifier, or I/O method is detected.
+    """
+    if not code or not code.strip():
+        raise SandboxSecurityError("Empty code block cannot be executed.")
+
+    try:
+        tree = ast.parse(code, mode="exec")
+    except SyntaxError as exc:
+        raise SyntaxError(f"Generated code contains a syntax error: {exc}") from exc
+
+    for node in ast.walk(tree):
+        if isinstance(node, FORBIDDEN_AST_NODES):
+            raise SandboxSecurityError(
+                f"Blocked forbidden construct '{type(node).__name__}'. "
+                "Imports, classes, context managers, and scope escapes are not permitted."
+            )
+
+        if isinstance(node, ast.Name) and node.id in FORBIDDEN_NAMES:
+            raise SandboxSecurityError(
+                f"Blocked forbidden identifier '{node.id}' in sandboxed execution."
+            )
+
+        if isinstance(node, ast.Attribute):
+            if node.attr.startswith("__") or node.attr.endswith("__"):
+                raise SandboxSecurityError(
+                    f"Blocked dunder attribute access '.{node.attr}' to prevent sandbox escape."
+                )
+            if node.attr in FORBIDDEN_ATTRIBUTES:
+                raise SandboxSecurityError(
+                    f"Blocked I/O or eval method '.{node.attr}' in sandboxed execution."
+                )
+
+    return tree
+
+
+def normalize_result_to_dataframe(raw_result: Any) -> pd.DataFrame:
+    """Convert a scalar, Series, dict, list, or DataFrame result into a clean pandas DataFrame."""
+    if isinstance(raw_result, pd.DataFrame):
+        out = raw_result.copy()
+        if not isinstance(out.index, pd.RangeIndex):
+            out = out.reset_index()
+        return out
+    if isinstance(raw_result, pd.Series):
+        name = raw_result.name if raw_result.name is not None else "value"
+        return raw_result.reset_index(name=str(name))
+    if isinstance(raw_result, dict):
+        try:
+            return pd.DataFrame(raw_result)
+        except ValueError:
+            return pd.DataFrame([raw_result])
+    if isinstance(raw_result, (list, tuple)):
+        if len(raw_result) > 0 and isinstance(raw_result[0], dict):
+            return pd.DataFrame(raw_result)
+        return pd.DataFrame({"value": list(raw_result)})
+    return pd.DataFrame({"result": [raw_result]})
+
+
+def execute_sandboxed_code(
+    code: str,
+    df: pd.DataFrame,
+    timeout_seconds: float = 5.0,
+) -> SandboxExecutionResult:
+    """Validate and execute LLM-generated pandas code inside the hardened sandbox."""
+    cleaned_code = extract_python_code(code)
+    t0 = time.perf_counter()
+
+    try:
+        tree = validate_code_ast(cleaned_code)
+    except SandboxSecurityError as exc:
+        return SandboxExecutionResult(
+            success=False,
+            error=str(exc),
+            security_blocked=True,
+            elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+            cleaned_code=cleaned_code,
+        )
+    except SyntaxError as exc:
+        return SandboxExecutionResult(
+            success=False,
+            error=str(exc),
+            security_blocked=False,
+            elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+            cleaned_code=cleaned_code,
+        )
+
+    compiled = compile(tree, filename="<llm_sandbox>", mode="exec")
+
+    # Isolated globals/locals namespace — no OS, file I/O, or network handles exposed
+    restricted_globals: Dict[str, Any] = {
+        "__builtins__": dict(SAFE_BUILTINS),
+        "pd": pd,
+        "np": np,
+        "df": df.copy(deep=True),
+    }
+    restricted_locals: Dict[str, Any] = {}
+
+    def _run() -> Any:
+        exec(compiled, restricted_globals, restricted_locals)  # noqa: S102
+        if "result" in restricted_locals:
+            return restricted_locals["result"]
+        if "result" in restricted_globals:
+            return restricted_globals["result"]
+        raise ValueError("Executed code did not assign a `result` variable.")
+
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(_run)
+            raw_res = future.result(timeout=timeout_seconds)
+
+        result_df = normalize_result_to_dataframe(raw_res)
+        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        return SandboxExecutionResult(
+            success=True,
+            result_df=result_df,
+            raw_result=raw_res,
+            elapsed_ms=elapsed_ms,
+            cleaned_code=cleaned_code,
+        )
+    except concurrent.futures.TimeoutError:
+        return SandboxExecutionResult(
+            success=False,
+            error=f"Sandboxed code execution timed out after {timeout_seconds:.1f}s.",
+            elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+            cleaned_code=cleaned_code,
+        )
+    except Exception as exc:
+        return SandboxExecutionResult(
+            success=False,
+            error=f"{type(exc).__name__}: {exc}",
+            elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+            cleaned_code=cleaned_code,
+        )
