@@ -49,8 +49,12 @@ cp .env.example .env
 ```
 You can also configure or switch providers live inside the app via **Sidebar → LLM Provider Settings**.
 
-### 3. Dataset Setup (Optional Kaggle Import)
-On first launch, the application automatically generates and caches a reproducible 15,000-row **Global E-Commerce Sales (D1)** dataset modeled on Kaggle's Global Superstore schema. To use a downloaded Kaggle Global Superstore CSV instead:
+### 3. Dataset Setup (Authentic Kaggle Global Superstore — 51,290 Rows)
+To download and normalize the authentic 51,290-row **Global Superstore (D1)** dataset (with PII customer names removed):
+```bash
+python data/prepare_dataset.py --download-real
+```
+Or import a locally downloaded Kaggle CSV (`Global_Superstore2.csv`):
 ```bash
 python data/prepare_dataset.py --input path/to/Global_Superstore2.csv --force
 ```

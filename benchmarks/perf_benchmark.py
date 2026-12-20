@@ -35,7 +35,7 @@ def run_benchmark(n_iterations: int = 20) -> None:
 
     # 2. Cold load: CSV -> pandas (raw object dtypes) vs. Parquet -> PyArrow + DuckDB
     t0 = time.perf_counter()
-    raw_pd = pd.read_csv(RAW_CSV_PATH)
+    raw_pd = pd.read_csv(RAW_CSV_PATH, low_memory=False)
     csv_load_ms = (time.perf_counter() - t0) * 1000.0
     raw_mem_mb = raw_pd.memory_usage(deep=True).sum() / (1024 * 1024)
 
@@ -45,7 +45,9 @@ def run_benchmark(n_iterations: int = 20) -> None:
     opt_mem_mb = backend.df.memory_usage(deep=True).sum() / (1024 * 1024)
     arrow_mem_mb = backend.arrow_table.nbytes / (1024 * 1024)
 
-    # 3. Filtered aggregation latency (20 iterations)
+    # 3. Filtered aggregation latency (20 iterations) using dynamic year bounds
+    max_yr = int(backend.df["order_year"].max())
+    min_yr = max(int(backend.df["order_year"].min()), max_yr - 2)
     duckdb_times = []
     pandas_times = []
     for _ in range(n_iterations):
@@ -53,15 +55,15 @@ def run_benchmark(n_iterations: int = 20) -> None:
             group_by=["region", "product_category"],
             target_column="sales",
             categorical_filters={"customer_segment": ["Consumer", "Corporate"]},
-            range_filters={"order_year": (2021, 2024), "discount": (0.0, 0.35)},
+            range_filters={"order_year": (min_yr, max_yr), "discount": (0.0, 0.35)},
         )
         duckdb_times.append(res.elapsed_ms)
 
         tp = time.perf_counter()
         sub = pq_pd[
             pq_pd["customer_segment"].isin(["Consumer", "Corporate"])
-            & (pq_pd["order_year"] >= 2021)
-            & (pq_pd["order_year"] <= 2024)
+            & (pq_pd["order_year"] >= min_yr)
+            & (pq_pd["order_year"] <= max_yr)
             & (pq_pd["discount"] >= 0.0)
             & (pq_pd["discount"] <= 0.35)
         ]

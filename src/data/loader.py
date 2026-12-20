@@ -67,7 +67,7 @@ def build_data_backend(
 
     # Ensure raw CSV exists (generates deterministic D1 dataset if not already downloaded)
     ensure_raw_dataset(output_path=raw_csv_path)
-    raw_df = pd.read_csv(raw_csv_path)
+    raw_df = pd.read_csv(raw_csv_path, low_memory=False)
     raw_quality = profile_dataframe(raw_df)
 
     # Run cleaning steps and cache typed Parquet for columnar storage efficiency

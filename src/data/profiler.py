@@ -142,6 +142,20 @@ def profile_dataframe(
     )
 
 
+def _parse_dates_safely(series: pd.Series) -> pd.Series:
+    """Parse date columns supporting both ISO (YYYY-MM-DD) and Global Superstore (DD-MM-YYYY)."""
+    if pd.api.types.is_datetime64_any_dtype(series):
+        return series
+    s = series.astype("string").str.strip()
+    iso = pd.to_datetime(s, format="%Y-%m-%d", errors="coerce")
+    if iso.notna().mean() >= 0.95:
+        return iso
+    dmy = pd.to_datetime(s, format="%d-%m-%Y", errors="coerce")
+    if dmy.notna().mean() >= 0.95:
+        return dmy
+    return pd.to_datetime(s, format="mixed", dayfirst=True, errors="coerce")
+
+
 def clean_ecommerce_dataframe(raw_df: pd.DataFrame) -> Tuple[pd.DataFrame, List[str]]:
     """Apply documented cleaning transformations to the raw e-commerce dataset.
 
@@ -149,7 +163,7 @@ def clean_ecommerce_dataframe(raw_df: pd.DataFrame) -> Tuple[pd.DataFrame, List[
     1. Exact deduplication (removes duplicate order rows).
     2. Strict datetime parsing for order_date and ship_date + derived calendar fields.
     3. Category standardization (trim whitespace, normalize title case, preserve acronyms).
-    4. Domain-aware missing value handling (median shipping_cost, 0.0 discount, mode segment).
+    4. Domain-aware missing value handling (postal_code, shipping_cost, discount, segment).
     5. IQR outlier flagging across financial columns (sales, profit, discount) while
        preserving genuine high-value/deep-loss records for anomaly investigation.
     6. Memory-efficient dtype optimization (category & compact numeric types).
@@ -164,8 +178,8 @@ def clean_ecommerce_dataframe(raw_df: pd.DataFrame) -> Tuple[pd.DataFrame, List[
     steps.append(f"Deduplication: removed {removed_dups:,} exact duplicate rows.")
 
     # Step 2: Strict date parsing and derived temporal features
-    df["order_date"] = pd.to_datetime(df["order_date"], errors="coerce")
-    df["ship_date"] = pd.to_datetime(df["ship_date"], errors="coerce")
+    df["order_date"] = _parse_dates_safely(df["order_date"])
+    df["ship_date"] = _parse_dates_safely(df["ship_date"])
     invalid_dates = int(df["order_date"].isna().sum())
     if invalid_dates > 0:
         df = df.dropna(subset=["order_date"]).reset_index(drop=True)
@@ -176,8 +190,8 @@ def clean_ecommerce_dataframe(raw_df: pd.DataFrame) -> Tuple[pd.DataFrame, List[
         (df["ship_date"] - df["order_date"]).dt.days.clip(lower=0, upper=30).astype("int16")
     )
     steps.append(
-        "Date parsing: parsed order_date & ship_date to datetime64 and derived "
-        "order_year, order_month, and delivery_days."
+        "Date parsing: parsed order_date & ship_date to datetime64 (supporting DD-MM-YYYY and ISO) "
+        "and derived order_year, order_month, and delivery_days."
     )
 
     # Step 3: Category standardization
@@ -187,24 +201,33 @@ def clean_ecommerce_dataframe(raw_df: pd.DataFrame) -> Tuple[pd.DataFrame, List[
         "country",
         "product_category",
         "sub_category",
+        "order_priority",
     ]
     for col in canonical_title_cols:
         if col in df.columns:
             cleaned = df[col].astype("string").str.strip().str.replace(r"\s+", " ", regex=True)
             df[col] = cleaned.str.title()
 
-    if "region" in df.columns:
-        region_clean = df["region"].astype("string").str.strip()
-        acronym_fix = {"Latam": "LATAM", "Emea": "EMEA", "Apac": "APAC"}
-        df["region"] = region_clean.str.title().replace(acronym_fix)
+    acronym_fix = {"Latam": "LATAM", "Emea": "EMEA", "Apac": "APAC", "Us": "US", "Eu": "EU"}
+    for geo_col in ("region", "market"):
+        if geo_col in df.columns:
+            geo_clean = df[geo_col].astype("string").str.strip().str.replace(r"\s+", " ", regex=True)
+            df[geo_col] = geo_clean.str.title().replace(acronym_fix)
 
     steps.append(
-        "Category standardization: stripped whitespace and normalized casing across "
-        "ship_mode, customer_segment, country, region, product_category, and sub_category."
+        "Category standardization: stripped whitespace, normalized casing, and preserved "
+        "regional/market acronyms (US, EU, APAC, LATAM, EMEA)."
     )
 
     # Step 4: Missing value imputation
     missing_handled = 0
+    if "postal_code" in df.columns and df["postal_code"].isna().any():
+        cnt = int(df["postal_code"].isna().sum())
+        df["postal_code"] = (
+            df["postal_code"]
+            .apply(lambda v: "Not Provided" if pd.isna(v) else str(int(v)) if isinstance(v, float) and v.is_integer() else str(v))
+        )
+        missing_handled += cnt
     if df["customer_segment"].isna().any():
         mode_seg = df["customer_segment"].mode(dropna=True)[0]
         cnt = int(df["customer_segment"].isna().sum())
@@ -234,9 +257,9 @@ def clean_ecommerce_dataframe(raw_df: pd.DataFrame) -> Tuple[pd.DataFrame, List[
         0.0,
     )
     steps.append(
-        f"Missing value handling: imputed {missing_handled:,} missing values "
-        "(mode for customer_segment, 0.0 for discount, median for shipping_cost) "
-        "and computed profit_margin_pct."
+        f"Missing value handling: resolved {missing_handled:,} missing cells "
+        "(imputed postal_code with 'Not Provided', mode for customer_segment, 0.0 for discount, "
+        "median for shipping_cost) and computed profit_margin_pct."
     )
 
     # Step 5: IQR outlier flagging (preserves business anomalies while tagging them)
@@ -252,8 +275,18 @@ def clean_ecommerce_dataframe(raw_df: pd.DataFrame) -> Tuple[pd.DataFrame, List[
     )
 
     # Step 6: Optimize column dtypes for in-memory performance
-    for cat_col in ["ship_mode", "customer_segment", "country", "region", "product_category", "sub_category"]:
-        df[cat_col] = df[cat_col].astype("category")
+    for cat_col in [
+        "ship_mode",
+        "customer_segment",
+        "country",
+        "region",
+        "market",
+        "product_category",
+        "sub_category",
+        "order_priority",
+    ]:
+        if cat_col in df.columns:
+            df[cat_col] = df[cat_col].astype("category")
     for float_col in ["sales", "discount", "profit", "shipping_cost", "profit_margin_pct"]:
         df[float_col] = df[float_col].astype("float64")
 

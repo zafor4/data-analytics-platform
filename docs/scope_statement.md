@@ -2,7 +2,7 @@
 
 **Project Title:** AI-Powered Data Analytics & Visualization Platform  
 **Course:** Deep Learning | Masters in CSE  
-**Selected Dataset:** D1 — Global E-Commerce Sales (Global Superstore Schema, ~15,000+ rows, 15+ columns, 2020–2024)  
+**Selected Dataset:** D1 — Global E-Commerce Sales (Kaggle Global Superstore, 51,290 rows, 18 raw / 23 cleaned columns, 2011–2014, 147 countries; PII `Customer Name` removed)  
 **Team Members:** _[Fill in 2–3 Student Names & IDs]_  
 **GitHub Repository:** _[Insert GitHub URL]_  
 

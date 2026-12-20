@@ -27,8 +27,8 @@ from src.llm.pipeline import NLQueryPipeline
 BENCHMARK_QUESTIONS: List[Dict[str, str]] = [
     {"id": "Q1", "category": "Direct Aggregation", "question": "Which region generates the highest total sales and profit?"},
     {"id": "Q2", "category": "Synonym Resolution", "question": "What is the average profitability margin and total turnover by product line?"},
-    {"id": "Q3", "category": "Filtered Query", "question": "Show the top 5 countries by net profit in Europe for orders placed in 2023 and 2024."},
-    {"id": "Q4", "category": "Time Series", "question": "Show yearly revenue and profit growth from 2020 to 2024."},
+    {"id": "Q3", "category": "Filtered Query", "question": "Show the top 5 countries by net profit in Europe or EU market for orders placed in 2013 and 2014."},
+    {"id": "Q4", "category": "Time Series", "question": "Show yearly revenue and profit growth from 2011 to 2014."},
     {"id": "Q5", "category": "Multi-Metric Ranking", "question": "Which 5 sub-categories have the lowest total earnings and what is their average promo discount?"},
     {"id": "Q6", "category": "Shipping & Operations", "question": "Compare average delivery lead time and freight cost across shipping methods."},
     {"id": "Q7", "category": "Segment Breakdown", "question": "How do Consumer, Corporate, and Home Office client types compare on average order value and units sold?"},

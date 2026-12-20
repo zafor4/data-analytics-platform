@@ -18,8 +18,8 @@ from src.viz.exporter import export_report_docx, export_report_pdf
 from ui.helpers import render_chart_with_exports, run_with_elapsed_timer
 
 SAMPLE_QUESTIONS: List[str] = [
-    "Which market has the highest total revenue and average margin?",
-    "Show yearly turnover and earnings trends from 2020 to 2024.",
+    "Which region has the highest total revenue and average margin?",
+    "Show yearly turnover and earnings trends from 2011 to 2014.",
     "Compare top 8 sub-categories by net profit and average promo discount.",
     "Break down that top region by product category and show profit margin.",
     "Is there a correlation between discount and profit across orders?",

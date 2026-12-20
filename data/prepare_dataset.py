@@ -32,8 +32,9 @@ KAGGLE_COLUMN_ALIASES: Dict[str, str] = {
     "Segment": "customer_segment",
     "Customer Segment": "customer_segment",
     "Country": "country",
+    "Postal Code": "postal_code",
+    "Market": "market",
     "Region": "region",
-    "Market": "region",
     "Category": "product_category",
     "Product Category": "product_category",
     "Sub-Category": "sub_category",
@@ -43,7 +44,13 @@ KAGGLE_COLUMN_ALIASES: Dict[str, str] = {
     "Discount": "discount",
     "Profit": "profit",
     "Shipping Cost": "shipping_cost",
+    "Order Priority": "order_priority",
 }
+
+PUBLIC_GLOBAL_SUPERSTORE_URLS: List[str] = [
+    "https://raw.githubusercontent.com/sa-diq/Global_superstore_analytics/main/Global_Superstore2.csv",
+    "https://raw.githubusercontent.com/skyblasy/AWS-Lamda-CSV-Processing/main/Global_Superstore2.csv",
+]
 
 REGION_COUNTRIES: Dict[str, List[str]] = {
     "North America": ["United States", "Canada", "Mexico"],
@@ -278,14 +285,25 @@ def generate_global_ecommerce_dataset(
 
 
 def normalize_external_csv(input_path: Path) -> pd.DataFrame:
-    """Load an external Kaggle/UCI Global Superstore CSV and normalize column names."""
+    """Load an external Kaggle/UCI Global Superstore CSV, drop PII, and normalize column names."""
     try:
-        df = pd.read_csv(input_path, encoding="utf-8")
+        df = pd.read_csv(input_path, encoding="utf-8", low_memory=False)
     except UnicodeDecodeError:
-        df = pd.read_csv(input_path, encoding="latin-1")
+        df = pd.read_csv(input_path, encoding="latin-1", low_memory=False)
 
-    rename_map = {col: KAGGLE_COLUMN_ALIASES[col] for col in df.columns if col in KAGGLE_COLUMN_ALIASES}
+    # Explicitly drop PII column (`Customer Name`) per Academic & Dataset Privacy Policy
+    rename_map = {}
+    seen_targets = set()
+    for col in df.columns:
+        if col in KAGGLE_COLUMN_ALIASES:
+            target = KAGGLE_COLUMN_ALIASES[col]
+            if target not in seen_targets:
+                rename_map[col] = target
+                seen_targets.add(target)
     df = df.rename(columns=rename_map)
+
+    if "region" not in df.columns and "market" in df.columns:
+        df["region"] = df["market"]
 
     required_cols = [
         "order_id",
@@ -306,14 +324,14 @@ def normalize_external_csv(input_path: Path) -> pd.DataFrame:
         raise ValueError(f"External CSV is missing required canonical columns: {missing}")
 
     if "ship_date" not in df.columns:
-        parsed_order = pd.to_datetime(df["order_date"], errors="coerce")
+        parsed_order = pd.to_datetime(df["order_date"], format="mixed", dayfirst=True, errors="coerce")
         df["ship_date"] = (parsed_order + pd.to_timedelta(3, unit="D")).dt.strftime("%Y-%m-%d")
     if "customer_id" not in df.columns:
         df["customer_id"] = [f"CUST-{i % 3000 + 1000:04d}" for i in range(len(df))]
     if "shipping_cost" not in df.columns:
         df["shipping_cost"] = np.round(np.maximum(2.0, df["sales"].astype(float) * 0.08), 2)
 
-    ordered_cols = [
+    base_cols = [
         "order_id",
         "order_date",
         "ship_date",
@@ -330,7 +348,25 @@ def normalize_external_csv(input_path: Path) -> pd.DataFrame:
         "profit",
         "shipping_cost",
     ]
-    return df[ordered_cols]
+    optional_cols = [c for c in ["market", "order_priority", "postal_code"] if c in df.columns]
+    return df[base_cols + optional_cols]
+
+
+def download_public_global_superstore(dest_path: Path) -> Path:
+    """Download the authentic public Kaggle Global Superstore CSV from verified raw mirrors."""
+    import httpx
+
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
+    last_err: Optional[Exception] = None
+    for url in PUBLIC_GLOBAL_SUPERSTORE_URLS:
+        try:
+            resp = httpx.get(url, follow_redirects=True, timeout=45.0)
+            if resp.status_code == 200 and len(resp.content) > 1_000_000:
+                dest_path.write_bytes(resp.content)
+                return dest_path
+        except Exception as exc:
+            last_err = exc
+    raise RuntimeError(f"Could not download Global Superstore CSV from mirrors: {last_err}")
 
 
 def ensure_raw_dataset(
@@ -354,15 +390,26 @@ def ensure_raw_dataset(
 
 
 def main() -> None:
-    """CLI entry point to prepare or import the Global E-Commerce Sales dataset."""
+    """CLI entry point to prepare, download, or import the Global E-Commerce Sales dataset."""
     parser = argparse.ArgumentParser(description="Prepare Global E-Commerce Sales dataset (D1).")
     parser.add_argument("--input", type=Path, default=None, help="Optional Kaggle Superstore CSV path.")
-    parser.add_argument("--rows", type=int, default=15_000, help="Row count when generating dataset.")
+    parser.add_argument(
+        "--download-real",
+        action="store_true",
+        help="Download the authentic 51,290-row Kaggle Global Superstore CSV from public mirrors.",
+    )
+    parser.add_argument("--rows", type=int, default=15_000, help="Row count when generating fallback dataset.")
     parser.add_argument("--force", action="store_true", help="Overwrite existing raw CSV.")
     args = parser.parse_args()
 
-    out = ensure_raw_dataset(external_csv=args.input, n_rows=args.rows, force=args.force)
-    df = pd.read_csv(out)
+    external = args.input
+    if args.download_real:
+        dl_path = RAW_DATA_DIR / "Global_Superstore2_original.csv"
+        download_public_global_superstore(dl_path)
+        external = dl_path
+
+    out = ensure_raw_dataset(external_csv=external, n_rows=args.rows, force=args.force or args.download_real)
+    df = pd.read_csv(out, low_memory=False)
     print(f"Prepared raw dataset at {out} ({len(df):,} rows x {len(df.columns)} columns).")
 
 

@@ -224,8 +224,8 @@ def render_advanced_tab(
 
         preset_react_queries = [
             "Find which product category has the lowest profit margin, inspect its anomalies using detect_anomalies, and visualize sub-category profitability.",
-            "Compare revenue growth across regions from 2020 to 2024, identify the fastest growing market, and chart the trend.",
-            "Investigate whether high-discount orders in LATAM or EMEA are driving severe losses and visualize the worst sub-categories.",
+            "Compare revenue growth across regions from 2011 to 2014, identify the fastest growing market, and chart the trend.",
+            "Investigate whether high-discount orders in EMEA or Southeast Asia are driving severe losses and visualize the worst sub-categories.",
         ]
         p_cols = st.columns(3)
         chosen_q = None

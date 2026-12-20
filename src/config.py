@@ -54,12 +54,12 @@ CHART_PALETTE: List[str] = [
 ]
 
 # Business context & semantic descriptions injected into LLM system prompts (Task B1)
-DATASET_NAME: str = "Global E-Commerce Sales (D1)"
+DATASET_NAME: str = "Global E-Commerce Sales — Kaggle Global Superstore (D1)"
 DATASET_BUSINESS_CONTEXT: str = (
-    "Global transactional e-commerce dataset containing multi-year customer orders "
-    "across international markets, countries, product categories, sub-categories, "
-    "customer segments, and shipping modes. Financial metrics include Sales (gross "
-    "revenue in USD), Quantity (units ordered), Discount (fractional rate 0.0–0.8), "
+    "Real-world Kaggle Global Superstore transactional e-commerce dataset (51,290 orders, "
+    "2011–2014) spanning 147 countries, 7 global markets, 13 regions, 3 product categories, "
+    "17 sub-categories, 3 customer segments, and 4 shipping modes. Financial metrics include "
+    "Sales (gross revenue in USD), Quantity (units ordered), Discount (fractional rate 0.0–0.85), "
     "Profit (net profit/loss in USD), Shipping Cost (USD), and derived Profit Margin (%)."
 )
 
@@ -68,18 +68,21 @@ COLUMN_DESCRIPTIONS: Dict[str, str] = {
     "order_date": "Date the customer placed the order (datetime, YYYY-MM-DD).",
     "ship_date": "Date the order was shipped (datetime, YYYY-MM-DD).",
     "ship_mode": "Shipping tier: Standard Class, Second Class, First Class, or Same Day.",
-    "customer_id": "Unique customer identifier.",
+    "customer_id": "Anonymized unique customer identifier (PII customer names removed).",
     "customer_segment": "Customer segment: Consumer, Corporate, or Home Office.",
-    "country": "Country where the order was delivered (standard country name for mapping).",
-    "region": "Geographic market region (e.g., North America, Europe, Asia Pacific, LATAM, EMEA).",
+    "country": "Country where the order was delivered (147 countries for choropleth mapping).",
+    "market": "Top-level global market (US, APAC, EU, LATAM, Africa, EMEA, Canada).",
+    "region": "Geographic sales region (13 regions such as Central, South, Oceania, EMEA, Africa, North Asia).",
     "product_category": "Top-level product category: Technology, Furniture, or Office Supplies.",
-    "sub_category": "Granular product sub-category (e.g., Phones, Chairs, Binders, Storage, Tables).",
+    "sub_category": "Granular product sub-category (17 sub-categories: Phones, Chairs, Binders, Storage, Tables, etc.).",
     "sales": "Gross order line revenue in USD (float).",
     "quantity": "Number of product units purchased in the order line (integer).",
-    "discount": "Fractional discount applied to the order line, from 0.0 (0%) to 0.8 (80%).",
+    "discount": "Fractional discount applied to the order line, from 0.0 (0%) to 0.85 (85%).",
     "profit": "Net profit or loss in USD for the order line (can be negative on heavily discounted items).",
     "shipping_cost": "Logistics and shipping cost in USD (float).",
-    "order_year": "Calendar year extracted from order_date (integer).",
+    "order_priority": "Fulfillment priority tier: Low, Medium, High, or Critical.",
+    "postal_code": "Postal/ZIP code (imputed with 'Not Provided' for international addresses lacking ZIP codes).",
+    "order_year": "Calendar year extracted from order_date (integer, 2011–2014).",
     "order_month": "Year-Month string extracted from order_date (YYYY-MM).",
     "profit_margin_pct": "Computed percentage (profit / sales * 100), clipped safely when sales == 0.",
     "delivery_days": "Number of days elapsed between order_date and ship_date (integer).",
