@@ -12,35 +12,59 @@ def apply_consistent_theme(
     title: str,
     x_title: str | None = None,
     y_title: str | None = None,
-    height: int = 440,
+    height: int = 430,
 ) -> go.Figure:
-    """Apply the platform's unified color palette, typography, hover tooltips, and layout."""
+    """Apply the platform's restrained editorial color palette, typography, and layout."""
     fig.update_layout(
         title=dict(
             text=title,
-            font=dict(size=16, color=THEME_COLORS["text_dark"], family="Inter, Segoe UI, sans-serif"),
-            x=0.01,
+            font=dict(size=14, color=THEME_COLORS["text_dark"], family="IBM Plex Sans, -apple-system, sans-serif"),
+            x=0.0,
             xanchor="left",
-        ),
-        font=dict(family="Inter, Segoe UI, sans-serif", size=12, color=THEME_COLORS["text_dark"]),
+            pad=dict(b=8),
+        ) if title else None,
+        font=dict(family="IBM Plex Sans, -apple-system, sans-serif", size=11.5, color="#3F3F46"),
         colorway=CHART_PALETTE,
         template="plotly_white",
         height=height,
-        margin=dict(l=48, r=32, t=58, b=48),
+        margin=dict(l=46, r=24, t=42 if title else 22, b=44),
         hovermode="closest",
+        hoverlabel=dict(
+            bgcolor="#18181B",
+            bordercolor="#18181B",
+            font=dict(family="IBM Plex Sans, sans-serif", size=12, color="#FAFAFA"),
+        ),
         legend=dict(
             orientation="h",
             yanchor="bottom",
             y=1.02,
             xanchor="right",
             x=1.0,
-            bgcolor="rgba(255,255,255,0.7)",
+            bgcolor="rgba(255,255,255,0)",
+            font=dict(size=11, color="#52525B"),
         ),
-        paper_bgcolor="white",
-        plot_bgcolor="white",
+        paper_bgcolor="#FFFFFF",
+        plot_bgcolor="#FFFFFF",
     )
     if x_title:
-        fig.update_xaxes(title_text=x_title, showgrid=True, gridcolor="#E2E8F0")
+        fig.update_xaxes(
+            title_text=x_title,
+            showgrid=False,
+            linecolor="#E4E4E7",
+            tickfont=dict(color="#71717A", size=11),
+            title_font=dict(color="#52525B", size=11.5),
+        )
+    else:
+        fig.update_xaxes(showgrid=False, linecolor="#E4E4E7", tickfont=dict(color="#71717A", size=11))
     if y_title:
-        fig.update_yaxes(title_text=y_title, showgrid=True, gridcolor="#E2E8F0")
+        fig.update_yaxes(
+            title_text=y_title,
+            showgrid=True,
+            gridcolor="#F1F1EE",
+            zerolinecolor="#E4E4E7",
+            tickfont=dict(color="#71717A", size=11),
+            title_font=dict(color="#52525B", size=11.5),
+        )
+    else:
+        fig.update_yaxes(showgrid=True, gridcolor="#F1F1EE", zerolinecolor="#E4E4E7", tickfont=dict(color="#71717A", size=11))
     return fig

@@ -1,28 +1,28 @@
 import React, { useState } from "react";
-import { CheckCircle2, Loader2, Sparkles, X, AlertCircle } from "lucide-react";
+import { Loader2, X } from "lucide-react";
 import { api } from "../api";
 
-const PROVIDER_DEFAULTS = {
+const PROVIDERS = {
   openai: {
-    label: "OpenAI API",
+    label: "OpenAI",
     model: "gpt-4o-mini",
     base_url: "https://api.openai.com/v1",
     needsKey: true,
   },
   anthropic: {
-    label: "Anthropic Claude API",
+    label: "Anthropic Claude",
     model: "claude-3-5-haiku-latest",
     base_url: "https://api.anthropic.com/v1",
     needsKey: true,
   },
   openai_compatible: {
-    label: "OpenAI-Compatible (Groq / OpenRouter / Gemini / LM Studio)",
+    label: "OpenAI-Compatible (Groq, OpenRouter, Gemini, LM Studio)",
     model: "llama-3.3-70b-versatile",
     base_url: "https://api.groq.com/openai/v1",
     needsKey: true,
   },
   ollama: {
-    label: "Local Ollama (No API Key Needed)",
+    label: "Ollama (Local)",
     model: "qwen2.5-coder:7b",
     base_url: "http://localhost:11434",
     needsKey: false,
@@ -36,10 +36,10 @@ export default function LLMSettingsModal({ open, llmConfig, onSave, onClose }) {
 
   if (!open) return null;
 
-  const meta = PROVIDER_DEFAULTS[draft.provider] || PROVIDER_DEFAULTS.openai;
+  const meta = PROVIDERS[draft.provider] || PROVIDERS.openai;
 
   const handleProviderChange = (provider) => {
-    const def = PROVIDER_DEFAULTS[provider];
+    const def = PROVIDERS[provider];
     setTestResult(null);
     setDraft({
       ...draft,
@@ -57,7 +57,7 @@ export default function LLMSettingsModal({ open, llmConfig, onSave, onClose }) {
       const res = await api.testLlm(draft);
       setTestResult({
         ok: true,
-        message: `Connected to ${res.provider} / ${res.model} in ${res.elapsed_seconds}s.`,
+        message: `Connected to ${res.model} (${res.elapsed_seconds}s response).`,
       });
     } catch (err) {
       setTestResult({ ok: false, message: err.message });
@@ -70,23 +70,17 @@ export default function LLMSettingsModal({ open, llmConfig, onSave, onClose }) {
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
-            <Sparkles size={18} color="#2563eb" />
-            <strong style={{ fontSize: 16 }}>AI Model Configuration (Task B)</strong>
-          </div>
-          <button type="button" className="btn btn-sm btn-ghost" onClick={onClose}>
-            <X size={16} />
+          <strong style={{ fontSize: 15 }}>Language Model Connection</strong>
+          <button type="button" className="btn btn-sm btn-quiet" onClick={onClose}>
+            <X size={15} />
           </button>
         </div>
 
         <div className="modal-body">
           <div className="form-field">
-            <label>LLM Provider</label>
-            <select
-              value={draft.provider}
-              onChange={(e) => handleProviderChange(e.target.value)}
-            >
-              {Object.entries(PROVIDER_DEFAULTS).map(([k, v]) => (
+            <label>Provider</label>
+            <select value={draft.provider} onChange={(e) => handleProviderChange(e.target.value)}>
+              {Object.entries(PROVIDERS).map(([k, v]) => (
                 <option key={k} value={k}>
                   {v.label}
                 </option>
@@ -95,19 +89,20 @@ export default function LLMSettingsModal({ open, llmConfig, onSave, onClose }) {
           </div>
 
           <div className="form-field">
-            <label>Model Name</label>
+            <label>Model identifier</label>
             <input
               type="text"
+              className="mono"
               value={draft.model}
               onChange={(e) => setDraft({ ...draft, model: e.target.value })}
-              placeholder="e.g., gpt-4o-mini"
             />
           </div>
 
           <div className="form-field">
-            <label>Endpoint Base URL</label>
+            <label>API base URL</label>
             <input
               type="text"
+              className="mono"
               value={draft.base_url}
               onChange={(e) => setDraft({ ...draft, base_url: e.target.value })}
             />
@@ -115,18 +110,18 @@ export default function LLMSettingsModal({ open, llmConfig, onSave, onClose }) {
 
           {meta.needsKey && (
             <div className="form-field">
-              <label>API Key (kept in browser session only)</label>
+              <label>API key (stored in browser session only)</label>
               <input
                 type="password"
                 value={draft.api_key}
                 onChange={(e) => setDraft({ ...draft, api_key: e.target.value })}
-                placeholder="Paste your API key..."
+                placeholder="sk-..."
               />
             </div>
           )}
 
           <div className="form-field">
-            <label>Timeout (seconds)</label>
+            <label>Request timeout (seconds)</label>
             <input
               type="number"
               min={10}
@@ -137,8 +132,7 @@ export default function LLMSettingsModal({ open, llmConfig, onSave, onClose }) {
           </div>
 
           {testResult && (
-            <div className={`alert ${testResult.ok ? "alert-success" : "alert-error"}`}>
-              {testResult.ok ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
+            <div className={`notice ${testResult.ok ? "notice-ok" : "notice-error"}`}>
               <span>{testResult.message}</span>
             </div>
           )}
@@ -146,8 +140,8 @@ export default function LLMSettingsModal({ open, llmConfig, onSave, onClose }) {
 
         <div className="modal-footer">
           <button type="button" className="btn" onClick={handleTest} disabled={testing}>
-            {testing ? <Loader2 size={14} className="spin" /> : null}
-            Test Connection
+            {testing && <Loader2 size={13} className="spin" />}
+            Test connection
           </button>
           <button
             type="button"
@@ -157,7 +151,7 @@ export default function LLMSettingsModal({ open, llmConfig, onSave, onClose }) {
               onClose();
             }}
           >
-            Save Settings
+            Save
           </button>
         </div>
       </div>

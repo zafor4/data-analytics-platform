@@ -45,9 +45,9 @@ def build_dual_axis_time_series(df: pd.DataFrame) -> go.Figure:
         go.Bar(
             x=monthly["order_month"],
             y=monthly["sales"],
-            name="Monthly Sales ($)",
-            marker_color=THEME_COLORS["primary"],
-            opacity=0.85,
+            name="Sales (USD)",
+            marker_color="#0F766E",
+            opacity=0.88,
             hovertemplate="<b>%{x}</b><br>Sales: $%{y:,.2f}<extra></extra>",
         ),
         secondary_y=False,
@@ -58,15 +58,15 @@ def build_dual_axis_time_series(df: pd.DataFrame) -> go.Figure:
             y=monthly["margin_pct"],
             name="Profit Margin (%)",
             mode="lines+markers",
-            line=dict(color=THEME_COLORS["accent"], width=2.5),
-            marker=dict(size=5),
-            hovertemplate="<b>%{x}</b><br>Profit Margin: %{y:.2f}%<extra></extra>",
+            line=dict(color="#18181B", width=2.2),
+            marker=dict(size=4.5, color="#18181B"),
+            hovertemplate="<b>%{x}</b><br>Margin: %{y:.2f}%<extra></extra>",
         ),
         secondary_y=True,
     )
-    fig = apply_consistent_theme(fig, "Monthly Revenue & Profit Margin Trend (Dual-Axis)")
-    fig.update_xaxes(title_text="Order Month")
-    fig.update_yaxes(title_text="Sales (USD)", secondary_y=False, showgrid=True, gridcolor="#E2E8F0")
+    fig = apply_consistent_theme(fig, "Monthly Revenue & Profit Margin")
+    fig.update_xaxes(title_text="Month")
+    fig.update_yaxes(title_text="Sales (USD)", secondary_y=False, showgrid=True, gridcolor="#F1F1EE")
     fig.update_yaxes(title_text="Profit Margin (%)", secondary_y=True, showgrid=False)
     return fig
 
@@ -84,7 +84,7 @@ def build_geographic_choropleth(df: pd.DataFrame, metric: str = "sales") -> go.F
         .round(2)
         .reset_index()
     )
-    color_scale = "Blues" if metric == "sales" else "RdYlGn"
+    color_scale = "Teal" if metric == "sales" else "RdYlGn"
     label = "Total Sales ($)" if metric == "sales" else "Total Profit ($)"
 
     fig = px.choropleth(
@@ -97,8 +97,15 @@ def build_geographic_choropleth(df: pd.DataFrame, metric: str = "sales") -> go.F
         color_continuous_scale=color_scale,
         labels={metric: label},
     )
-    fig.update_geos(showcoastlines=True, coastlinecolor="#CBD5E1", showframe=False, projection_type="natural earth")
-    fig = apply_consistent_theme(fig, f"Global E-Commerce Geographic Distribution — {label}", height=460)
+    fig.update_geos(
+        showcoastlines=True,
+        coastlinecolor="#D4D4D8",
+        showland=True,
+        landcolor="#F4F4F2",
+        showframe=False,
+        projection_type="natural earth",
+    )
+    fig = apply_consistent_theme(fig, f"Sales & Profit by Country — {label}", height=460)
     return fig
 
 

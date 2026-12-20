@@ -232,9 +232,9 @@ def export_report_pdf(
         bottomMargin=0.65 * inch,
     )
     styles = getSampleStyleSheet()
-    navy = colors.HexColor("#1E3A8A")
-    slate = colors.HexColor("#475569")
-    surface = colors.HexColor("#F1F5F9")
+    navy = colors.HexColor("#18181B")
+    slate = colors.HexColor("#52525B")
+    surface = colors.HexColor("#F7F7F5")
 
     title_style = ParagraphStyle(
         "ReportTitle", parent=styles["Title"], textColor=navy, fontSize=18, leading=22, spaceAfter=6
@@ -396,11 +396,11 @@ def export_report_docx(
     # Title
     h = doc.add_heading(title, level=0)
     if h.runs:
-        h.runs[0].font.color.rgb = RGBColor(0x1E, 0x3A, 0x8A)
+        h.runs[0].font.color.rgb = RGBColor(0x18, 0x18, 0x1B)
 
     meta_line = doc.add_paragraph(
         f"Generated on {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | "
-        "AI-Powered Data Analytics & Visualization Platform"
+        "Meridian Commerce Analytics"
     )
     if meta_line.runs:
         meta_line.runs[0].font.size = Pt(9.5)

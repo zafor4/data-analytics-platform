@@ -1,32 +1,19 @@
 import React, { useEffect, useState } from "react";
-import {
-  AlertCircle,
-  Brain,
-  Download,
-  FileText,
-  Loader2,
-  Radar,
-  Send,
-  Sparkles,
-  Wrench,
-} from "lucide-react";
+import { CornerDownLeft, Download, FileText, Loader2 } from "lucide-react";
 import { api } from "../api";
 import MarkdownView from "../components/MarkdownView";
 import PlotlyChart from "../components/PlotlyChart";
 
-const REACT_DEMOS = [
+const AGENT_STARTERS = [
   "Find which product category has the lowest profit margin, inspect its anomalies using detect_anomalies, and visualize sub-category profitability.",
-  "Compare revenue growth across regions from 2011 to 2014, identify the fastest growing market, and chart the trend.",
-  "Investigate whether high-discount orders in EMEA or Southeast Asia are driving severe losses and visualize the worst sub-categories.",
+  "Compare revenue growth across regions from 2011 to 2014, identify the fastest-growing market, and chart the trend.",
+  "Investigate whether high-discount orders in EMEA or Southeast Asia drive severe losses and visualize the worst sub-categories.",
 ];
 
-/**
- * Task D3 (ML/Statistical Anomaly Detection) & Task D4 (Custom Multi-Turn ReAct Workbench).
- */
 export default function AdvancedLabView({ filters, llmConfig, sessionId, onOpenLlmModal }) {
-  const [subTab, setSubTab] = useState("d3");
+  const [section, setSection] = useState("anomalies");
 
-  // D3 State
+  // Anomaly Detection state
   const [method, setMethod] = useState("isolation_forest");
   const [contamination, setContamination] = useState(0.02);
   const [zThreshold, setZThreshold] = useState(3.0);
@@ -38,13 +25,13 @@ export default function AdvancedLabView({ filters, llmConfig, sessionId, onOpenL
   const [explanation, setExplanation] = useState(null);
   const [anomError, setAnomError] = useState(null);
 
-  // D4 State
-  const [reactQuestion, setReactQuestion] = useState("");
+  // Multi-Step Agent state
+  const [agentQuestion, setAgentQuestion] = useState("");
   const [maxSteps, setMaxSteps] = useState(5);
-  const [reactRunning, setReactRunning] = useState(false);
-  const [reactElapsed, setReactElapsed] = useState("0.0");
-  const [reactResult, setReactResult] = useState(null);
-  const [reactError, setReactError] = useState(null);
+  const [agentRunning, setAgentRunning] = useState(false);
+  const [agentElapsed, setAgentElapsed] = useState("0.0");
+  const [agentResult, setAgentResult] = useState(null);
+  const [agentError, setAgentError] = useState(null);
 
   const filtersKey = JSON.stringify(filters);
 
@@ -76,11 +63,11 @@ export default function AdvancedLabView({ filters, llmConfig, sessionId, onOpenL
   }, [explaining]);
 
   useEffect(() => {
-    if (!reactRunning) return;
+    if (!agentRunning) return;
     const t0 = Date.now();
-    const timer = setInterval(() => setReactElapsed(((Date.now() - t0) / 1000).toFixed(1)), 100);
+    const timer = setInterval(() => setAgentElapsed(((Date.now() - t0) / 1000).toFixed(1)), 100);
     return () => clearInterval(timer);
-  }, [reactRunning]);
+  }, [agentRunning]);
 
   const handleExplainAnomalies = async () => {
     setAnomError(null);
@@ -107,75 +94,101 @@ export default function AdvancedLabView({ filters, llmConfig, sessionId, onOpenL
     if (!explanation || !anomData) return;
     await api.downloadReport({
       format,
-      title: `ML Anomaly Detection Report (${method})`,
+      title: `Anomaly Review (${method})`,
       narrativeMarkdown: explanation.markdown_narrative,
       filters,
-      charts: anomData.scatter_figure ? [{ caption: "Sales vs. Profit Anomaly Map", figure: anomData.scatter_figure }] : [],
+      charts: anomData.scatter_figure ? [{ caption: "Sales vs. Profit Anomalies", figure: anomData.scatter_figure }] : [],
       resultRows: (anomData.anomalies || []).slice(0, 15),
       llmLabel: `${llmConfig.provider} / ${llmConfig.model}`,
-      filename: "anomaly_detection_report",
+      filename: "anomaly_review",
     });
   };
 
-  const runReact = async (qOverride) => {
-    const q = (qOverride ?? reactQuestion).trim();
-    if (!q || reactRunning) return;
-    setReactQuestion(q);
-    setReactError(null);
-    setReactRunning(true);
-    setReactElapsed("0.0");
+  const runAgent = async (qOverride) => {
+    const q = (qOverride ?? agentQuestion).trim();
+    if (!q || agentRunning) return;
+    setAgentQuestion(q);
+    setAgentError(null);
+    setAgentRunning(true);
+    setAgentElapsed("0.0");
     try {
       const res = await api.assistantQuery({
         question: q,
         mode: "react",
-        sessionId: `${sessionId}-lab`,
+        sessionId: `${sessionId}-agent`,
         filters,
         llm: llmConfig,
         maxSteps,
       });
-      setReactResult(res);
+      setAgentResult(res);
     } catch (err) {
-      setReactError(err.message);
+      setAgentError(err.message);
     } finally {
-      setReactRunning(false);
+      setAgentRunning(false);
     }
   };
 
   return (
     <>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
-        <div className="segmented" style={{ padding: 4 }}>
-          <button type="button" className={subTab === "d3" ? "active" : ""} onClick={() => setSubTab("d3")}>
-            <Radar size={13} style={{ verticalAlign: "middle", marginRight: 6 }} />
-            D3: ML Anomaly Detection Studio
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+        <div className="segmented">
+          <button
+            type="button"
+            className={section === "anomalies" ? "active" : ""}
+            onClick={() => setSection("anomalies")}
+          >
+            Anomaly detection
           </button>
-          <button type="button" className={subTab === "d4" ? "active" : ""} onClick={() => setSubTab("d4")}>
-            <Brain size={13} style={{ verticalAlign: "middle", marginRight: 6 }} />
-            D4: Multi-Turn ReAct Reasoning Lab
+          <button
+            type="button"
+            className={section === "agent" ? "active" : ""}
+            onClick={() => setSection("agent")}
+          >
+            Multi-step agent
           </button>
         </div>
 
         {!llmConfig.api_key && llmConfig.provider !== "ollama" && (
           <button type="button" className="btn btn-sm" onClick={onOpenLlmModal}>
-            <Sparkles size={13} /> Configure AI Key for Explanations & ReAct
+            Connect model
           </button>
         )}
       </div>
 
-      {subTab === "d3" && (
+      {section === "anomalies" && (
         <>
-          {/* Controls */}
-          <div className="card">
-            <div className="card-header">
+          {anomData && (
+            <div className="metric-strip cols-4">
+              <div className="metric-cell">
+                <span className="metric-label">Orders scanned</span>
+                <span className="metric-value">{anomData.total_rows.toLocaleString()}</span>
+              </div>
+              <div className="metric-cell">
+                <span className="metric-label">Flagged anomalies</span>
+                <span className="metric-value" style={{ color: "#b91c1c" }}>
+                  {anomData.anomaly_count.toLocaleString()}
+                </span>
+              </div>
+              <div className="metric-cell">
+                <span className="metric-label">Flagged share</span>
+                <span className="metric-value">{anomData.anomaly_pct}%</span>
+              </div>
+              <div className="metric-cell">
+                <span className="metric-label">Scoring latency</span>
+                <span className="metric-value">{anomData.elapsed_ms} ms</span>
+              </div>
+            </div>
+          )}
+
+          <section className="panel">
+            <div className="panel-header">
               <div>
-                <h3 className="card-title">ML & Statistical Anomaly Detection (Task D3)</h3>
-                <p className="card-subtitle">
-                  Flags abnormal high-loss, extreme-discount, or bulk orders using Isolation Forest, Z-Score, or IQR
-                </p>
+                <h2 className="panel-title">Detection sensitivity</h2>
+                <p className="panel-sub">Switch algorithms or adjust sensitivity threshold on the active slice</p>
               </div>
               <div className="segmented">
                 {[
-                  ["isolation_forest", "Isolation Forest (ML)"],
+                  ["isolation_forest", "Isolation Forest"],
                   ["zscore", "Z-Score"],
                   ["iqr", "2.0×IQR"],
                 ].map(([k, lbl]) => (
@@ -186,9 +199,9 @@ export default function AdvancedLabView({ filters, llmConfig, sessionId, onOpenL
               </div>
             </div>
 
-            <div className="grid-3" style={{ alignItems: "center" }}>
+            <div className="grid-3">
               <div className="form-field">
-                <label>Isolation Forest Contamination: {(contamination * 100).toFixed(1)}%</label>
+                <label>Contamination rate: {(contamination * 100).toFixed(1)}%</label>
                 <input
                   type="range"
                   min={0.005}
@@ -200,7 +213,7 @@ export default function AdvancedLabView({ filters, llmConfig, sessionId, onOpenL
                 />
               </div>
               <div className="form-field">
-                <label>Z-Score Threshold: {zThreshold.toFixed(2)}σ</label>
+                <label>Z-score cutoff: {zThreshold.toFixed(2)}σ</label>
                 <input
                   type="range"
                   min={2.0}
@@ -212,7 +225,7 @@ export default function AdvancedLabView({ filters, llmConfig, sessionId, onOpenL
                 />
               </div>
               <div className="form-field">
-                <label>Top Anomalies for AI Explanation: {topN}</label>
+                <label>Orders to explain: top {topN}</label>
                 <input
                   type="range"
                   min={3}
@@ -223,42 +236,20 @@ export default function AdvancedLabView({ filters, llmConfig, sessionId, onOpenL
                 />
               </div>
             </div>
-          </div>
+          </section>
 
-          {/* KPI Strip */}
-          {anomData && (
-            <div className="kpi-grid" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
-              <div className="kpi-card">
-                <div className="kpi-top">Rows Scanned</div>
-                <div className="kpi-value">{anomData.total_rows.toLocaleString()}</div>
-              </div>
-              <div className="kpi-card">
-                <div className="kpi-top">Flagged Anomalies</div>
-                <div className="kpi-value" style={{ color: "#dc2626" }}>
-                  {anomData.anomaly_count.toLocaleString()}
+          <div className="grid-asymmetric">
+            <section className="panel">
+              <div className="panel-header">
+                <div>
+                  <h2 className="panel-title">Sales vs. profit outliers</h2>
+                  <p className="panel-sub">Flagged orders highlighted in crimson</p>
                 </div>
-              </div>
-              <div className="kpi-card">
-                <div className="kpi-top">Anomaly Rate</div>
-                <div className="kpi-value">{anomData.anomaly_pct}%</div>
-              </div>
-              <div className="kpi-card">
-                <div className="kpi-top">Detection Latency</div>
-                <div className="kpi-value">{anomData.elapsed_ms} ms</div>
-              </div>
-            </div>
-          )}
-
-          {/* Charts */}
-          <div className="grid-2">
-            <div className="card">
-              <div className="card-header">
-                <h3 className="card-title">Anomaly Map: Sales vs. Profit</h3>
                 {anomData?.scatter_figure && (
-                  <div style={{ display: "flex", gap: 6 }}>
+                  <div style={{ display: "flex", gap: 4 }}>
                     <button
                       type="button"
-                      className="btn btn-sm"
+                      className="btn btn-sm btn-quiet"
                       onClick={() =>
                         api.downloadChart({ figure: anomData.scatter_figure, format: "png", filename: "anomaly_map" })
                       }
@@ -267,7 +258,7 @@ export default function AdvancedLabView({ filters, llmConfig, sessionId, onOpenL
                     </button>
                     <button
                       type="button"
-                      className="btn btn-sm"
+                      className="btn btn-sm btn-quiet"
                       onClick={() =>
                         api.downloadChart({ figure: anomData.scatter_figure, format: "svg", filename: "anomaly_map" })
                       }
@@ -279,70 +270,78 @@ export default function AdvancedLabView({ filters, llmConfig, sessionId, onOpenL
               </div>
               {anomLoading ? (
                 <div className="loading-box">
-                  <Loader2 size={18} className="spin" /> Running anomaly detector...
+                  <Loader2 size={16} className="spin" /> Scoring orders...
                 </div>
               ) : (
-                <PlotlyChart figure={anomData?.scatter_figure} height={420} />
+                <PlotlyChart figure={anomData?.scatter_figure} height={410} />
               )}
-            </div>
+            </section>
 
-            <div className="card">
-              <div className="card-header">
-                <h3 className="card-title">Flagged Anomalies by Business Driver</h3>
+            <section className="panel">
+              <div className="panel-header">
+                <div>
+                  <h2 className="panel-title">Primary anomaly drivers</h2>
+                  <p className="panel-sub">Count of flagged orders by root cause</p>
+                </div>
               </div>
               {anomLoading ? (
                 <div className="loading-box">
-                  <Loader2 size={18} className="spin" /> Analyzing drivers...
+                  <Loader2 size={16} className="spin" /> Categorizing...
                 </div>
               ) : (
-                <PlotlyChart figure={anomData?.drivers_figure} height={420} />
+                <PlotlyChart figure={anomData?.drivers_figure} height={410} />
               )}
-            </div>
+            </section>
           </div>
 
-          {/* LLM Explanation Box */}
-          <div className="card">
-            <div className="card-header">
+          <section className="panel">
+            <div className="panel-header">
               <div>
-                <h3 className="card-title">AI Business Anomaly Explanation</h3>
-                <p className="card-subtitle">
-                  Sends the top {topN} highest-severity flagged orders and category baselines to the LLM for business root-cause diagnosis
-                </p>
+                <h2 className="panel-title">Flagged orders ledger</h2>
+                <p className="panel-sub">Sorted by anomaly severity score (0–100)</p>
               </div>
               <button
                 type="button"
-                className="btn btn-primary"
+                className="btn btn-primary btn-sm"
                 disabled={explaining || anomLoading}
                 onClick={handleExplainAnomalies}
               >
-                {explaining ? <Loader2 size={15} className="spin" /> : <Sparkles size={15} />}
-                Explain Top {topN} Anomalies with AI
+                {explaining && <Loader2 size={12} className="spin" />}
+                Explain top {topN} orders
               </button>
             </div>
 
             {explaining && (
-              <div className="thinking-banner" style={{ marginBottom: 12 }}>
-                <Loader2 size={18} className="spin" />
+              <div className="status-run" style={{ marginBottom: 12 }}>
+                <Loader2 size={15} className="spin" />
                 <span>
-                  Synthesizing business explanations — <strong>{explainElapsed}s</strong> elapsed
+                  Reviewing anomalies against category baselines · <strong className="mono">{explainElapsed}s</strong>
                 </span>
               </div>
             )}
 
             {anomError && (
-              <div className="alert alert-error" style={{ marginBottom: 12 }}>
-                <AlertCircle size={16} />
+              <div className="notice notice-error" style={{ marginBottom: 12 }}>
                 <span>{anomError}</span>
               </div>
             )}
 
             {explanation && !explaining && (
-              <div style={{ padding: 16, borderRadius: 12, border: "1px solid #cbd5e1", background: "#fafcff", marginBottom: 14 }}>
+              <div
+                style={{
+                  marginBottom: 16,
+                  padding: 16,
+                  borderRadius: 8,
+                  border: "1px solid var(--border-strong)",
+                  background: "var(--bg-rail)",
+                }}
+              >
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-                  <span className="pill pill-green">
-                    Generated in {explanation.elapsed_seconds}s · {explanation.model}
+                  <span style={{ fontSize: 12, color: "var(--ink-muted)" }}>
+                    Generated in <span className="mono">{explanation.elapsed_seconds}s</span> ·{" "}
+                    <span className="mono">{explanation.model}</span>
                   </span>
-                  <div style={{ display: "flex", gap: 8 }}>
+                  <div style={{ display: "flex", gap: 6 }}>
                     <button type="button" className="btn btn-sm" onClick={() => handleExportAnomalies("pdf")}>
                       <Download size={12} /> PDF
                     </button>
@@ -355,8 +354,7 @@ export default function AdvancedLabView({ filters, llmConfig, sessionId, onOpenL
               </div>
             )}
 
-            <h4 style={{ margin: "12px 0 8px", fontSize: 14 }}>Top Flagged Anomalous Orders</h4>
-            <div className="table-wrap" style={{ maxHeight: 340 }}>
+            <div className="table-wrap" style={{ maxHeight: 360 }}>
               <table className="data-table">
                 <thead>
                   <tr>
@@ -369,9 +367,9 @@ export default function AdvancedLabView({ filters, llmConfig, sessionId, onOpenL
                   {(anomData?.anomalies || []).slice(0, 40).map((row, ri) => (
                     <tr key={ri}>
                       {anomData.columns.map((c) => (
-                        <td key={c}>
+                        <td key={c} className="num">
                           {c === "anomaly_driver" ? (
-                            <span className="pill pill-red">{String(row[c])}</span>
+                            <span className="tag tag-red">{String(row[c])}</span>
                           ) : (
                             String(row[c] ?? "")
                           )}
@@ -382,148 +380,148 @@ export default function AdvancedLabView({ filters, llmConfig, sessionId, onOpenL
                 </tbody>
               </table>
             </div>
-          </div>
+          </section>
         </>
       )}
 
-      {subTab === "d4" && (
-        <>
-          <div className="card">
-            <div className="card-header">
-              <div>
-                <h3 className="card-title">Custom ReAct Agent Architecture (4 Domain Tools — Built From Scratch)</h3>
-                <p className="card-subtitle">
-                  Iterative Thought → Action → Observation loop deciding dynamically whether to inspect schema, query data, detect anomalies, or visualize
-                </p>
+      {section === "agent" && (
+        <div className="reading-column">
+          <div className="metric-strip cols-4">
+            {[
+              ["inspect_schema", "Column metadata & samples"],
+              ["query_data", "Sandboxed pandas execution"],
+              ["detect_anomalies", "Isolation Forest slice scan"],
+              ["visualize_result", "Interactive chart builder"],
+            ].map(([name, desc]) => (
+              <div key={name} className="metric-cell">
+                <span className="mono" style={{ fontSize: 12.5, fontWeight: 600, color: "var(--ink)" }}>
+                  {name}
+                </span>
+                <span className="metric-note">{desc}</span>
               </div>
-            </div>
+            ))}
+          </div>
 
-            <div className="kpi-grid" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))", marginBottom: 16 }}>
-              {[
-                ["inspect_schema", "Checks exact column types, ranges & distinct values"],
-                ["query_data", "Executes AST-audited sandboxed pandas analytics code"],
-                ["detect_anomalies", "Runs Isolation Forest ML detector on requested slices"],
-                ["visualize_result", "Configures an interactive Plotly chart for the answer"],
-              ].map(([tool, desc]) => (
-                <div key={tool} className="kpi-card" style={{ background: "#f8fafc" }}>
-                  <div style={{ fontWeight: 700, fontSize: 13, color: "#1e3a8a", display: "flex", gap: 6, alignItems: "center" }}>
-                    <Wrench size={14} /> <code>{tool}</code>
-                  </div>
-                  <div style={{ fontSize: 12, color: "#475569", marginTop: 4 }}>{desc}</div>
-                </div>
-              ))}
+          <form
+            className="composer-box"
+            onSubmit={(e) => {
+              e.preventDefault();
+              runAgent();
+            }}
+          >
+            <textarea
+              className="composer-textarea"
+              rows={2}
+              value={agentQuestion}
+              onChange={(e) => setAgentQuestion(e.target.value)}
+              placeholder="Give the agent a multi-step investigation (e.g., find the worst-margin category, scan its anomalies, and chart the sub-categories)..."
+              disabled={agentRunning}
+            />
+            <div className="composer-footer">
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={{ fontSize: 12, color: "var(--ink-muted)" }}>Step budget</span>
+                <select
+                  className="select-compact"
+                  value={maxSteps}
+                  onChange={(e) => setMaxSteps(Number(e.target.value))}
+                >
+                  {[3, 4, 5, 6].map((n) => (
+                    <option key={n} value={n}>
+                      {n} steps
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button
+                type="submit"
+                className="btn btn-primary btn-sm"
+                disabled={agentRunning || !agentQuestion.trim()}
+                style={{ padding: "6px 14px" }}
+              >
+                {agentRunning ? <Loader2 size={13} className="spin" /> : <CornerDownLeft size={13} />}
+                Run agent
+              </button>
             </div>
+          </form>
 
-            <div className="prompt-chips" style={{ marginBottom: 14 }}>
-              {REACT_DEMOS.map((demo, i) => (
+          {!agentResult && !agentRunning && (
+            <div className="starter-grid">
+              {AGENT_STARTERS.map((q, i) => (
                 <button
                   key={i}
                   type="button"
-                  className="prompt-chip"
-                  disabled={reactRunning}
-                  onClick={() => runReact(demo)}
+                  className="starter-item"
+                  disabled={agentRunning}
+                  onClick={() => runAgent(q)}
                 >
-                  Multi-Step Demo #{i + 1}: {demo.slice(0, 62)}...
+                  {q}
                 </button>
               ))}
             </div>
+          )}
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                runReact();
-              }}
-              style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}
-            >
-              <input
-                type="text"
-                className="chat-input"
-                value={reactQuestion}
-                onChange={(e) => setReactQuestion(e.target.value)}
-                placeholder="Ask a multi-step analytical question requiring multiple tool calls..."
-                disabled={reactRunning}
-              />
-              <select
-                value={maxSteps}
-                onChange={(e) => setMaxSteps(Number(e.target.value))}
-                style={{ padding: "11px 12px", borderRadius: 10, border: "1px solid #cbd5e1", fontSize: 13 }}
-              >
-                {[3, 4, 5, 6].map((n) => (
-                  <option key={n} value={n}>
-                    Max {n} steps
-                  </option>
-                ))}
-              </select>
-              <button type="submit" className="btn btn-primary" style={{ padding: "12px 18px" }} disabled={reactRunning || !reactQuestion.trim()}>
-                {reactRunning ? <Loader2 size={15} className="spin" /> : <Send size={15} />}
-                Run ReAct Agent
-              </button>
-            </form>
-          </div>
-
-          {reactRunning && (
-            <div className="thinking-banner">
-              <Loader2 size={18} className="spin" />
+          {agentRunning && (
+            <div className="status-run">
+              <Loader2 size={15} className="spin" />
               <span>
-                Executing multi-turn ReAct tool loop — <strong>{reactElapsed}s</strong> elapsed
+                Running tool loop · <strong className="mono">{agentElapsed}s</strong>
               </span>
             </div>
           )}
 
-          {reactError && (
-            <div className="alert alert-error">
-              <AlertCircle size={16} />
-              <span>{reactError}</span>
+          {agentError && (
+            <div className="notice notice-error">
+              <span>{agentError}</span>
             </div>
           )}
 
-          {reactResult && !reactRunning && (
-            <div className="card">
-              <div className="card-header">
-                <div>
-                  <h3 className="card-title">
-                    Final Synthesis ({reactResult.react_steps?.length || 0} steps · {reactResult.total_elapsed_s}s)
-                  </h3>
-                  <p className="card-subtitle">{reactResult.question}</p>
+          {agentResult && !agentRunning && (
+            <article className="memo-card">
+              <div style={{ marginBottom: 14 }}>
+                <h2 className="memo-question">{agentResult.question}</h2>
+                <div className="memo-meta">
+                  <span className="tag tag-teal">{agentResult.react_steps?.length || 0} tool steps</span>
+                  <span className="mono">{agentResult.total_elapsed_s}s</span>
                 </div>
               </div>
 
-              <MarkdownView content={reactResult.answer_markdown} />
+              <MarkdownView content={agentResult.answer_markdown} />
 
-              {reactResult.chart_figure && (
+              {agentResult.chart_figure && (
                 <div style={{ marginTop: 16 }}>
-                  <PlotlyChart figure={reactResult.chart_figure} height={380} />
-                  {reactResult.caption && <div className="chart-caption">{reactResult.caption}</div>}
+                  <PlotlyChart figure={agentResult.chart_figure} height={380} />
+                  {agentResult.caption && <div className="chart-caption">{agentResult.caption}</div>}
                 </div>
               )}
 
-              <details className="accordion" open>
-                <summary>Collapsible Reasoning Chain Debug Panel ({reactResult.react_steps?.length || 0} steps)</summary>
-                <div className="accordion-body">
-                  {(reactResult.react_steps || []).map((step) => (
-                    <div key={step.step_number} className="react-step">
-                      <div className="react-step-head">
+              <details className="disclosure" open>
+                <summary>Reasoning trace ({agentResult.react_steps?.length || 0} steps)</summary>
+                <div className="disclosure-body">
+                  {(agentResult.react_steps || []).map((step) => (
+                    <div key={step.step_number} className="trace-step">
+                      <div className="trace-step-head">
                         <span>Step {step.step_number}</span>
-                        <span className="pill pill-blue">{step.action}</span>
-                        <span className="pill">{step.elapsed_seconds}s</span>
+                        <span className="tag tag-teal mono">{step.action}</span>
+                        <span className="mono" style={{ color: "var(--ink-muted)", fontWeight: 400 }}>
+                          {step.elapsed_seconds}s
+                        </span>
                       </div>
                       {step.thought && (
-                        <div style={{ fontSize: 12.5, marginBottom: 6 }}>
-                          <strong>Thought:</strong> {step.thought}
+                        <div style={{ fontSize: 12.5, color: "var(--ink-secondary)", marginBottom: 5 }}>
+                          {step.thought}
                         </div>
                       )}
                       {step.action_input && <pre className="code-block">{step.action_input}</pre>}
-                      <div style={{ fontSize: 12.3, color: "#334155", marginTop: 6 }}>
-                        <strong>Observation:</strong>
+                      <div style={{ marginTop: 6 }}>
                         <MarkdownView content={step.observation} />
                       </div>
                     </div>
                   ))}
                 </div>
               </details>
-            </div>
+            </article>
           )}
-        </>
+        </div>
       )}
     </>
   );

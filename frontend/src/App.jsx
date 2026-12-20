@@ -1,13 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  BarChart3,
-  Bot,
-  Database,
-  FlaskConical,
-  LayoutDashboard,
+  Activity,
+  BarChart2,
+  LayoutGrid,
   Loader2,
-  Settings2,
-  Sparkles,
+  MessageSquare,
+  SlidersHorizontal,
 } from "lucide-react";
 import { api } from "./api";
 import GlobalFilterBar from "./components/GlobalFilterBar";
@@ -20,48 +18,54 @@ import OverviewView from "./views/OverviewView";
 const NAV_ITEMS = [
   {
     id: "overview",
-    label: "Overview & Quality",
-    title: "Executive Overview & Data Quality",
-    subtitle: "Live KPIs, raw-vs-cleaned profiling, JSON schema, and automated executive AI briefings",
-    icon: LayoutDashboard,
+    label: "Overview",
+    title: "Revenue Overview",
+    meta: "Global Superstore · 2011–2014",
+    icon: LayoutGrid,
   },
   {
     id: "explore",
-    label: "Visual Exploration",
-    title: "Interactive Visual Exploration Suite",
-    subtitle: "8 distinct Plotly visualizations synchronized to your global filters with PNG & SVG export",
-    icon: BarChart3,
-    badge: "8",
+    label: "Charts",
+    title: "Visual Exploration",
+    meta: "Interactive breakdown across geography, margin, and product hierarchy",
+    icon: BarChart2,
+    count: "8",
   },
   {
     id: "assistant",
-    label: "AI Assistant",
-    title: "Natural Language Analytics Assistant",
-    subtitle: "Schema-aware code generation, AST sandbox, 5-turn memory, auto-visualizations & PDF/Word export",
-    icon: Bot,
-    badge: "AI",
+    label: "Ask Data",
+    title: "Ask Data",
+    meta: "Natural-language queries, auto-charts, and exportable memos",
+    icon: MessageSquare,
   },
   {
     id: "advanced",
-    label: "Advanced Lab",
-    title: "Advanced Analytics Lab (Task D)",
-    subtitle: "D3 Isolation Forest Anomaly Detection & D4 Custom Multi-Turn ReAct Reasoning Agent",
-    icon: FlaskConical,
-    badge: "D3/D4",
+    label: "Monitoring",
+    title: "Anomalies & Multi-Step Agent",
+    meta: "Outlier detection and tool-assisted root-cause investigation",
+    icon: Activity,
   },
 ];
 
 function getOrCreateSessionId() {
-  let sid = sessionStorage.getItem("insightai_session_id");
+  let sid = sessionStorage.getItem("meridian_session_id");
   if (!sid) {
     sid = `sess-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
-    sessionStorage.setItem("insightai_session_id", sid);
+    sessionStorage.setItem("meridian_session_id", sid);
   }
   return sid;
 }
 
+function MeridianMark() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M2.5 12.5V3.5L8 8.5L13.5 3.5V12.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export default function App() {
-  const [activeTab, setActiveTab] = useState(() => sessionStorage.getItem("insightai_tab") || "overview");
+  const [activeTab, setActiveTab] = useState(() => sessionStorage.getItem("meridian_tab") || "overview");
   const [bootstrap, setBootstrap] = useState(null);
   const [bootError, setBootError] = useState(null);
   const [filters, setFilters] = useState(null);
@@ -70,7 +74,7 @@ export default function App() {
 
   const [llmConfig, setLlmConfig] = useState(() => {
     try {
-      const saved = sessionStorage.getItem("insightai_llm_config");
+      const saved = sessionStorage.getItem("meridian_llm_config");
       if (saved) return JSON.parse(saved);
     } catch {
       // Ignore storage error
@@ -84,13 +88,12 @@ export default function App() {
     };
   });
 
-  // Persistent session state for AI assistant across tab switches (Task C1)
   const sessionId = useMemo(() => getOrCreateSessionId(), []);
   const [assistantHistory, setAssistantHistory] = useState([]);
   const [memoryTurns, setMemoryTurns] = useState(0);
 
   useEffect(() => {
-    sessionStorage.setItem("insightai_tab", activeTab);
+    sessionStorage.setItem("meridian_tab", activeTab);
   }, [activeTab]);
 
   useEffect(() => {
@@ -109,7 +112,7 @@ export default function App() {
           ship_modes: [...opts.ship_modes],
         };
         try {
-          const savedFlt = sessionStorage.getItem("insightai_filters");
+          const savedFlt = sessionStorage.getItem("meridian_filters");
           setFilters(savedFlt ? JSON.parse(savedFlt) : defaultFilters);
         } catch {
           setFilters(defaultFilters);
@@ -128,7 +131,7 @@ export default function App() {
 
   useEffect(() => {
     if (!filters) return;
-    sessionStorage.setItem("insightai_filters", JSON.stringify(filters));
+    sessionStorage.setItem("meridian_filters", JSON.stringify(filters));
     api
       .overview(filters)
       .then(setOverviewData)
@@ -137,7 +140,7 @@ export default function App() {
 
   const handleSaveLlm = (nextCfg) => {
     setLlmConfig(nextCfg);
-    sessionStorage.setItem("insightai_llm_config", JSON.stringify(nextCfg));
+    sessionStorage.setItem("meridian_llm_config", JSON.stringify(nextCfg));
   };
 
   const handleResetFilters = () => {
@@ -162,9 +165,9 @@ export default function App() {
 
   if (bootError) {
     return (
-      <div style={{ padding: 40, maxWidth: 640, margin: "40px auto" }}>
-        <div className="alert alert-error">
-          <strong>Failed to connect to Analytics Backend:</strong> {bootError}
+      <div style={{ padding: 40, maxWidth: 560, margin: "40px auto" }}>
+        <div className="notice notice-error">
+          <span>Unable to reach local analytics server: {bootError}</span>
         </div>
       </div>
     );
@@ -172,28 +175,27 @@ export default function App() {
 
   if (!bootstrap || !filters) {
     return (
-      <div className="loading-box" style={{ height: "100vh", flexDirection: "column" }}>
-        <Loader2 size={28} className="spin" color="#2563eb" />
-        <div style={{ fontWeight: 600, color: "#0f172a" }}>Loading DuckDB + PyArrow Analytics Engine...</div>
+      <div className="loading-box" style={{ height: "100vh" }}>
+        <Loader2 size={18} className="spin" />
+        <span>Loading dataset...</span>
       </div>
     );
   }
 
   return (
     <div className="app-shell">
-      {/* Left Dark Navigation Rail */}
       <aside className="nav-rail">
         <div className="brand">
-          <div className="brand-icon">
-            <Sparkles size={20} />
+          <div className="brand-mark">
+            <MeridianMark />
           </div>
           <div>
-            <div className="brand-title">InsightAI</div>
-            <div className="brand-sub">Analytics & Visualization</div>
+            <div className="brand-title">Meridian</div>
+            <div className="brand-sub">Commerce Analytics</div>
           </div>
         </div>
 
-        <div className="nav-section-label">Workspace</div>
+        <div className="nav-group-title">Workspace</div>
         <nav className="nav-list">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -204,64 +206,49 @@ export default function App() {
                 className={`nav-item ${activeTab === item.id ? "active" : ""}`}
                 onClick={() => setActiveTab(item.id)}
               >
-                <Icon size={17} />
+                <Icon size={15} strokeWidth={1.9} />
                 <span>{item.label}</span>
-                {item.badge && <span className="nav-badge">{item.badge}</span>}
+                {item.count && <span className="nav-count">{item.count}</span>}
               </button>
             );
           })}
         </nav>
 
         <div className="rail-footer">
-          <div className="dataset-pill">
-            <div className="dataset-pill-title">
-              <Database size={13} color="#38bdf8" />
-              Global Superstore (D1)
-            </div>
-            <div className="dataset-pill-meta">
-              {bootstrap.total_rows.toLocaleString()} orders · {bootstrap.total_columns} cols
-              <br />
-              DuckDB + PyArrow ({bootstrap.load_time_ms}ms)
-            </div>
+          <div className="source-meta">
+            <strong>Global Superstore</strong>
+            <span className="mono">{bootstrap.total_rows.toLocaleString()}</span> rows ·{" "}
+            <span className="mono">{bootstrap.total_columns}</span> cols
+            <br />
+            DuckDB in-memory · <span className="mono">{bootstrap.memory_mb} MB</span>
           </div>
 
-          <button
-            type="button"
-            className="nav-item"
-            style={{ background: "rgba(37, 99, 235, 0.16)", color: "#e0f2fe" }}
-            onClick={() => setLlmModalOpen(true)}
-          >
-            <Settings2 size={16} />
-            <span>AI Model Settings</span>
+          <button type="button" className="nav-item" onClick={() => setLlmModalOpen(true)}>
+            <SlidersHorizontal size={14} />
+            <span>Model settings</span>
           </button>
         </div>
       </aside>
 
-      {/* Right Main Area */}
       <div className="main-area">
         <header className="topbar">
-          <div className="topbar-left">
+          <div className="topbar-title-row">
             <h1>{activeNav.title}</h1>
-            <p>{activeNav.subtitle}</p>
+            <span className="topbar-meta">{activeNav.meta}</span>
           </div>
 
           <div className="topbar-right">
-            <div className="status-chip">
-              <Database size={13} color="#2563eb" />
-              <span>
-                <strong>{(overviewData?.row_count ?? bootstrap.total_rows).toLocaleString()}</strong> /{" "}
-                {bootstrap.total_rows.toLocaleString()} orders
-              </span>
-            </div>
+            <span className="slice-readout">
+              <strong>{(overviewData?.row_count ?? bootstrap.total_rows).toLocaleString()}</strong> of{" "}
+              {bootstrap.total_rows.toLocaleString()} orders
+              {overviewData?.elapsed_ms !== undefined ? ` · ${overviewData.elapsed_ms} ms` : ""}
+            </span>
 
-            <button
-              type="button"
-              className={`status-chip ${aiReady ? "live" : "warn"}`}
-              style={{ cursor: "pointer" }}
-              onClick={() => setLlmModalOpen(true)}
-            >
-              <span className="status-dot" />
-              <span>{aiReady ? `AI: ${llmConfig.model}` : "Configure AI Key"}</span>
+            <button type="button" className="model-trigger" onClick={() => setLlmModalOpen(true)}>
+              <span className={`dot ${aiReady ? "dot-live" : "dot-off"}`} />
+              <span className="mono" style={{ fontSize: 12 }}>
+                {aiReady ? llmConfig.model : "Connect model"}
+              </span>
             </button>
           </div>
         </header>

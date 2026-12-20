@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ChevronDown, Filter, RotateCcw } from "lucide-react";
+import { ChevronDown, RotateCcw } from "lucide-react";
 
 function MultiSelectFilter({ label, options, selected, onChange }) {
   const [open, setOpen] = useState(false);
@@ -43,14 +43,14 @@ function MultiSelectFilter({ label, options, selected, onChange }) {
         <span>
           {label}: <strong>{summaryText}</strong>
         </span>
-        <ChevronDown size={14} />
+        <ChevronDown size={13} />
       </button>
 
       {open && (
         <div className="filter-popover">
           <div className="filter-popover-actions">
             <button type="button" onClick={() => onChange([...options])}>
-              Select All
+              Select all
             </button>
             <button type="button" onClick={() => onChange([])}>
               Clear
@@ -72,9 +72,6 @@ function MultiSelectFilter({ label, options, selected, onChange }) {
   );
 }
 
-/**
- * Task C1 — Persistent Global Filter Bar synchronized across all views and visualizations.
- */
 export default function GlobalFilterBar({ options, filters, onChange, onReset }) {
   if (!options) return null;
 
@@ -94,13 +91,10 @@ export default function GlobalFilterBar({ options, filters, onChange, onReset })
 
   return (
     <div className="filter-bar">
-      <div className="filter-label">
-        <Filter size={14} />
-        <span>Global Filters</span>
-      </div>
+      <span className="filter-tag">Filters</span>
 
-      <div className="year-select-wrap">
-        <span>Years:</span>
+      <div className="year-picker">
+        <span>Period</span>
         <select
           value={filters.year_min}
           onChange={(e) => {
@@ -114,7 +108,7 @@ export default function GlobalFilterBar({ options, filters, onChange, onReset })
             </option>
           ))}
         </select>
-        <span>–</span>
+        <span>to</span>
         <select
           value={filters.year_max}
           onChange={(e) => {
@@ -161,16 +155,16 @@ export default function GlobalFilterBar({ options, filters, onChange, onReset })
       />
 
       <MultiSelectFilter
-        label="Ship Mode"
+        label="Ship mode"
         options={options.ship_modes}
         selected={filters.ship_modes}
         onChange={(ship_modes) => onChange({ ...filters, ship_modes })}
       />
 
       {hasActiveFilter && (
-        <button type="button" className="btn btn-sm btn-ghost" onClick={onReset}>
-          <RotateCcw size={13} />
-          Reset All
+        <button type="button" className="btn btn-sm btn-quiet" onClick={onReset}>
+          <RotateCcw size={12} />
+          Reset
         </button>
       )}
     </div>

@@ -3,7 +3,7 @@ import { Download, Loader2 } from "lucide-react";
 import { api } from "../api";
 import PlotlyChart from "../components/PlotlyChart";
 
-function ChartCard({ chartId, title, subtitle, filters, options = {}, controls = null, height = 420 }) {
+function ChartPanel({ chartId, title, subtitle, filters, options = {}, controls = null, height = 410 }) {
   const [figure, setFigure] = useState(null);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(null);
@@ -45,30 +45,30 @@ function ChartCard({ chartId, title, subtitle, filters, options = {}, controls =
   };
 
   return (
-    <div className="card">
-      <div className="card-header">
+    <section className="panel">
+      <div className="panel-header">
         <div>
-          <h3 className="card-title">{title}</h3>
-          {subtitle && <p className="card-subtitle">{subtitle}</p>}
+          <h2 className="panel-title">{title}</h2>
+          {subtitle && <p className="panel-sub">{subtitle}</p>}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
           {controls}
           <button
             type="button"
-            className="btn btn-sm"
+            className="btn btn-sm btn-quiet"
             disabled={loading || !!exporting || !figure}
             onClick={() => handleDownload("png")}
-            title="Download high-DPI PNG"
+            title="Export PNG"
           >
             {exporting === "png" ? <Loader2 size={12} className="spin" /> : <Download size={12} />}
             PNG
           </button>
           <button
             type="button"
-            className="btn btn-sm"
+            className="btn btn-sm btn-quiet"
             disabled={loading || !!exporting || !figure}
             onClick={() => handleDownload("svg")}
-            title="Download vector SVG"
+            title="Export SVG"
           >
             {exporting === "svg" ? <Loader2 size={12} className="spin" /> : <Download size={12} />}
             SVG
@@ -78,19 +78,16 @@ function ChartCard({ chartId, title, subtitle, filters, options = {}, controls =
 
       {loading ? (
         <div className="loading-box" style={{ height }}>
-          <Loader2 size={18} className="spin" />
-          <span>Rendering visualization...</span>
+          <Loader2 size={16} className="spin" />
+          <span>Updating chart...</span>
         </div>
       ) : (
         <PlotlyChart figure={figure} height={height} />
       )}
-    </div>
+    </section>
   );
 }
 
-/**
- * Task C2 — Complete 8-Chart Interactive Plotly Visualization Suite.
- */
 export default function ExploreView({ filters, filterOptions }) {
   const [geoMetric, setGeoMetric] = useState("sales");
   const [hmMode, setHmMode] = useState("correlation");
@@ -104,47 +101,47 @@ export default function ExploreView({ filters, filterOptions }) {
 
   return (
     <>
-      <div className="grid-2">
-        {/* 1. Dual-Axis Time Series */}
-        <ChartCard
+      {/* Full-Width Hero Map */}
+      <ChartPanel
+        chartId="choropleth"
+        title="Sales & profit by country"
+        subtitle="Geographic distribution across active markets"
+        filters={filters}
+        options={{ metric: geoMetric }}
+        height={450}
+        controls={
+          <div className="segmented">
+            <button
+              type="button"
+              className={geoMetric === "sales" ? "active" : ""}
+              onClick={() => setGeoMetric("sales")}
+            >
+              Sales
+            </button>
+            <button
+              type="button"
+              className={geoMetric === "profit" ? "active" : ""}
+              onClick={() => setGeoMetric("profit")}
+            >
+              Profit
+            </button>
+          </div>
+        }
+      />
+
+      {/* Asymmetric Pair: Dual-Axis Trend + Heatmap */}
+      <div className="grid-asymmetric">
+        <ChartPanel
           chartId="dual_axis"
-          title="1. Dual-Axis Time Series"
-          subtitle="Monthly gross sales (bars) paired with net profit margin % (line)"
+          title="Revenue & profit margin over time"
+          subtitle="Monthly gross sales paired with net margin %"
           filters={filters}
         />
 
-        {/* 2. Geographic Choropleth */}
-        <ChartCard
-          chartId="choropleth"
-          title="2. Global Geographic Choropleth"
-          subtitle="Country-level performance across 147 markets"
-          filters={filters}
-          options={{ metric: geoMetric }}
-          controls={
-            <div className="segmented">
-              <button
-                type="button"
-                className={geoMetric === "sales" ? "active" : ""}
-                onClick={() => setGeoMetric("sales")}
-              >
-                Sales
-              </button>
-              <button
-                type="button"
-                className={geoMetric === "profit" ? "active" : ""}
-                onClick={() => setGeoMetric("profit")}
-              >
-                Profit
-              </button>
-            </div>
-          }
-        />
-
-        {/* 3. Heatmap / Correlation Matrix */}
-        <ChartCard
+        <ChartPanel
           chartId="heatmap"
-          title="3. Correlation & Regional Margin Heatmap"
-          subtitle="Toggle between Pearson correlation matrix and Region × Category margin"
+          title="Metric correlations & regional margins"
+          subtitle="Pearson correlation matrix or region × category margin"
           filters={filters}
           options={{ mode: hmMode }}
           controls={
@@ -154,7 +151,7 @@ export default function ExploreView({ filters, filterOptions }) {
                 className={hmMode === "correlation" ? "active" : ""}
                 onClick={() => setHmMode("correlation")}
               >
-                Correlation
+                Correlations
               </button>
               <button
                 type="button"
@@ -166,20 +163,22 @@ export default function ExploreView({ filters, filterOptions }) {
             </div>
           }
         />
+      </div>
 
-        {/* 4. Distribution Plot */}
-        <ChartCard
+      {/* Balanced Pair: Distribution + OLS Regression */}
+      <div className="grid-2">
+        <ChartPanel
           chartId="distribution"
-          title="4. Category Distribution Analysis"
-          subtitle="Inspect spread, skewness, and quartiles across product lines"
+          title="Distribution by product category"
+          subtitle="Spread and quartiles across order lines"
           filters={filters}
           options={{ metric: distMetric, plot_kind: distKind }}
           controls={
             <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
               <select
+                className="select-compact"
                 value={distMetric}
                 onChange={(e) => setDistMetric(e.target.value)}
-                style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid #cbd5e1", fontSize: 12 }}
               >
                 <option value="profit_margin_pct">Margin %</option>
                 <option value="profit">Profit ($)</option>
@@ -202,13 +201,23 @@ export default function ExploreView({ filters, filterOptions }) {
           }
         />
 
-        {/* 5. Sunburst / Sankey */}
-        <ChartCard
+        <ChartPanel
+          chartId="regression"
+          title="Discount impact on profit margin"
+          subtitle="Linear trend (OLS) with 95% confidence interval"
+          filters={filters}
+        />
+      </div>
+
+      {/* Reverse Asymmetric Pair: Hierarchy + Drill-Down Bar */}
+      <div className="grid-asymmetric-rev">
+        <ChartPanel
           chartId="hierarchy"
-          title="5. Revenue Hierarchy & Flow Diagram"
-          subtitle="Interactive breakdown by Region/Category/Sub-Category or Segment flow"
+          title="Revenue hierarchy & channel flow"
+          subtitle="Region to sub-category mix or fulfillment flow"
           filters={filters}
           options={{ mode: flowMode }}
+          height={440}
           controls={
             <div className="segmented">
               <button
@@ -229,37 +238,19 @@ export default function ExploreView({ filters, filterOptions }) {
           }
         />
 
-        {/* 6. Scatter with OLS Regression & 95% CI */}
-        <ChartCard
-          chartId="regression"
-          title="6. Discount vs. Margin OLS Regression (95% CI)"
-          subtitle="Quantifies promotional discount erosion on order profitability"
-          filters={filters}
-        />
-
-        {/* 7. Animated Time Evolution Chart */}
-        <ChartCard
-          chartId="animated"
-          title="7. Animated Country Evolution (Time Slider)"
-          subtitle="Press Play or drag the year slider to inspect multi-year trajectories"
-          filters={filters}
-          height={450}
-        />
-
-        {/* 8. Grouped / Stacked Bar with Drill-Down */}
-        <ChartCard
+        <ChartPanel
           chartId="bar_drilldown"
-          title="8. Regional Category Bar Chart with Drill-Down"
-          subtitle="Select a specific category to drill down into sub-category performance"
+          title="Regional performance by category"
+          subtitle="Choose a category to inspect individual sub-categories"
           filters={filters}
           options={{ drill_category: drillCat, barmode: barMode }}
-          height={450}
+          height={440}
           controls={
             <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
               <select
+                className="select-compact"
                 value={drillCat}
                 onChange={(e) => setDrillCat(e.target.value)}
-                style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid #cbd5e1", fontSize: 12 }}
               >
                 {categoryChoices.map((c) => (
                   <option key={c} value={c}>
@@ -273,20 +264,29 @@ export default function ExploreView({ filters, filterOptions }) {
                   className={barMode === "group" ? "active" : ""}
                   onClick={() => setBarMode("group")}
                 >
-                  Group
+                  Grouped
                 </button>
                 <button
                   type="button"
                   className={barMode === "stack" ? "active" : ""}
                   onClick={() => setBarMode("stack")}
                 >
-                  Stack
+                  Stacked
                 </button>
               </div>
             </div>
           }
         />
       </div>
+
+      {/* Full-Width Animated Country Trajectory */}
+      <ChartPanel
+        chartId="animated"
+        title="Country sales vs. profit trajectory"
+        subtitle="Use the year slider below to play through annual shifts"
+        filters={filters}
+        height={460}
+      />
     </>
   );
 }

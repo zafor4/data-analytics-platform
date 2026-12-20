@@ -29,28 +29,28 @@ load_dotenv(PROJECT_ROOT / ".env")
 # Lazy-loading threshold defined by Task A4
 LAZY_LOADING_ROW_THRESHOLD: int = 1_000_000
 
-# Unified visual design system (Task C2: consistent colour scheme across all charts)
+# Unified editorial visual design system (Task C2: consistent colour scheme across all charts)
 THEME_COLORS: Dict[str, str] = {
-    "primary": "#1E3A8A",       # Deep Navy
-    "secondary": "#0EA5E9",     # Sky Blue
-    "accent": "#10B981",        # Emerald
-    "warning": "#F59E0B",       # Amber
-    "danger": "#EF4444",        # Coral Red
-    "purple": "#8B5CF6",        # Violet
-    "neutral": "#64748B",       # Slate
-    "bg_card": "#F8FAFC",       # Soft Surface
-    "text_dark": "#0F172A",     # Ink
+    "primary": "#18181B",       # Rich Charcoal Ink
+    "secondary": "#0F766E",     # Deep Teal
+    "accent": "#15803D",        # Editorial Pine Green
+    "warning": "#B45309",       # Warm Ochre
+    "danger": "#B91C1C",        # Muted Crimson
+    "purple": "#4338CA",        # Deep Indigo
+    "neutral": "#71717A",       # Warm Zinc
+    "bg_card": "#FBFBF9",       # Alabaster Surface
+    "text_dark": "#18181B",     # Primary Ink
 }
 
 CHART_PALETTE: List[str] = [
-    "#1E3A8A",
-    "#0EA5E9",
-    "#10B981",
-    "#F59E0B",
-    "#8B5CF6",
-    "#EF4444",
-    "#14B8A6",
-    "#EC4899",
+    "#0F766E",  # Deep Teal
+    "#18181B",  # Charcoal Ink
+    "#C2410C",  # Terracotta
+    "#4338CA",  # Slate Indigo
+    "#B45309",  # Warm Ochre
+    "#15803D",  # Pine Green
+    "#6D28D9",  # Muted Plum
+    "#64748B",  # Cool Slate
 ]
 
 # Business context & semantic descriptions injected into LLM system prompts (Task B1)
