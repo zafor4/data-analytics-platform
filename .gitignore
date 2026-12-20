@@ -23,6 +23,9 @@ exports/*.docx
 exports/*.png
 exports/*.svg
 
+# Frontend build artifacts
+frontend/node_modules/
+
 # OS files
 .DS_Store
 Thumbs.db

@@ -1,8 +1,8 @@
 # AI-Powered Data Analytics & Visualization Platform
 
 **Course:** Deep Learning | Masters in CSE (Capstone Project)  
-**Dataset:** Global E-Commerce Sales (**D1**)  
-**Stack:** Python 3.12 · DuckDB + PyArrow + Parquet · Custom `httpx` LLM Engine · Streamlit + Plotly · scikit-learn · ReportLab + python-docx
+**Dataset:** Global E-Commerce Sales (**D1** — Kaggle Global Superstore, 51,290 orders, 147 countries)  
+**Stack:** Python 3.12 · **Flask + React 18 (Vite)** · DuckDB + PyArrow + Parquet · Custom `httpx` LLM Engine · Plotly.js · scikit-learn · ReportLab + python-docx
 
 ---
 
@@ -18,11 +18,11 @@
   - **3-Phase Text-to-Code Pipeline** (`src/llm/pipeline.py`): Code Generation → AST-Audited Sandboxed Execution (+ single automatic error-correction retry) → Markdown Analysis + 1-sentence Chart Caption.
   - Hardened **AST + Restricted Builtins Sandbox** (`src/llm/sandbox.py`) blocking imports, file I/O, `os`/`sys`, dunder escapes, and network calls, wrapped in a 5-second timeout guard.
   - **3 Curated Preset Insights** (`src/llm/insights.py`), **5-Turn Sliding-Window Memory** with Reset button (`src/llm/memory.py`), and response validation catching empty responses, `finish_reason=length` truncations, and timeouts (`src/llm/client.py`).
-- **Task C — Interactive Dashboard, Auto-Viz & Export Suite (`src/viz/`, `ui/`):**
-  - 4-tab responsive Streamlit workspace (`>=1280px`) with a persistent **Global Filter Panel** affecting all visualizations simultaneously.
-  - **8 Distinct Interactive Plotly Charts**: Dual-Axis Time Series, Geographic Choropleth, Correlation/Pivot Heatmap, Violin/Box/Histogram Distribution, Sunburst/Sankey Hierarchy, Year-Animated Bubble Chart, OLS Regression Scatter with 95% CI, and Grouped/Stacked Drill-Down Bar Chart.
-  - **AI Auto-Chart Selector** with live user override (`auto`, `bar`, `line`, `scatter`, `table`) and 1-sentence LLM caption.
-  - One-click **PDF** (`reportlab`), **Word `.docx`** (`python-docx`), and individual chart **PNG/SVG** (`kaleido`) exports embedding dataset metadata, active filters, narrative, tables, and high-DPI chart images.
+- **Task C — Custom Flask + React Dashboard, Auto-Viz & Export Suite (`server.py`, `frontend/`, `src/viz/`):**
+  - Bespoke 4-section responsive **React 18 + Flask** SPA (`>=1280px`) with dark navigation rail, top status header, AI Model Configuration modal, and a persistent **Global Filter Bar** synchronized across all visualizations without page reloads.
+  - **8 Distinct Interactive Plotly.js Charts**: Dual-Axis Time Series, Geographic Choropleth, Correlation/Pivot Heatmap, Violin/Box/Histogram Distribution, Sunburst/Sankey Hierarchy, Year-Animated Bubble Chart, OLS Regression Scatter with 95% CI, and Grouped/Stacked Drill-Down Bar Chart.
+  - **AI Auto-Chart Selector** with instant user override (`auto`, `bar`, `line`, `scatter`, `table`) and 1-sentence LLM caption.
+  - True one-click **PDF** (`reportlab`), **Word `.docx`** (`python-docx`), and individual chart **PNG/SVG** exports embedding dataset metadata, active filters, narrative, tables, and high-DPI chart images.
 - **Task D — Advanced Features (`src/advanced/`):**
   - **D3 — Anomaly Detection Studio:** Isolation Forest (ML), Z-Score, and IQR detectors with interactive anomaly highlighting and LLM business explanations.
   - **D4 — Multi-Turn ReAct Reasoning Agent:** Custom `Thought -> Action -> Observation` loop with 4 tools (`inspect_schema`, `query_data`, `detect_anomalies`, `visualize_result`) and a collapsible Reasoning Chain Debug Panel.
@@ -59,10 +59,13 @@ Or import a locally downloaded Kaggle CSV (`Global_Superstore2.csv`):
 python data/prepare_dataset.py --input path/to/Global_Superstore2.csv --force
 ```
 
-### 4. Single Run Command
+### 4. Single Run Command (Flask + Compiled React Web App)
 ```bash
-streamlit run app.py
+python server.py
 ```
+Then open **http://127.0.0.1:5000** in your browser.
+
+*(Optional: to rebuild the React frontend after editing `frontend/src/`, run `cd frontend && npm install && npm run build`.)*
 
 ---
 
