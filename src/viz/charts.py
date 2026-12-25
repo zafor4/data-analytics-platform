@@ -46,7 +46,7 @@ def build_dual_axis_time_series(df: pd.DataFrame) -> go.Figure:
             x=monthly["order_month"],
             y=monthly["sales"],
             name="Sales (USD)",
-            marker_color="#0F766E",
+            marker_color="#6254E8",
             opacity=0.88,
             hovertemplate="<b>%{x}</b><br>Sales: $%{y:,.2f}<extra></extra>",
         ),
@@ -58,8 +58,8 @@ def build_dual_axis_time_series(df: pd.DataFrame) -> go.Figure:
             y=monthly["margin_pct"],
             name="Profit Margin (%)",
             mode="lines+markers",
-            line=dict(color="#18181B", width=2.2),
-            marker=dict(size=4.5, color="#18181B"),
+            line=dict(color="#099B90", width=2.2),
+            marker=dict(size=4.5, color="#099B90"),
             hovertemplate="<b>%{x}</b><br>Margin: %{y:.2f}%<extra></extra>",
         ),
         secondary_y=True,
@@ -78,7 +78,7 @@ def build_geographic_choropleth(df: pd.DataFrame, metric: str = "sales") -> go.F
         .agg(
             sales=("sales", "sum"),
             profit=("profit", "sum"),
-            orders=("order_id", "count"),
+            orders=("order_id", "nunique"),
             avg_margin=("profit_margin_pct", "mean"),
         )
         .round(2)
@@ -283,7 +283,7 @@ def build_animated_bubble_chart(df: pd.DataFrame) -> go.Figure:
         .agg(
             sales=("sales", "sum"),
             profit=("profit", "sum"),
-            orders=("order_id", "count"),
+            orders=("order_id", "nunique"),
             avg_discount=("discount", "mean"),
         )
         .round(2)

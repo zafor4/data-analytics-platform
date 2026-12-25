@@ -1,15 +1,16 @@
 import React, { useEffect, useState } from "react";
-import { Download, FileText, Loader2 } from "lucide-react";
+import { Download, FileText, Loader2, ChevronRight, Sparkles, ChartSpline, ScanSearch } from "lucide-react";
 import { api } from "../api";
 import MarkdownView from "../components/MarkdownView";
-import PlotlyChart from "../components/PlotlyChart";
+import { SalesTrend, CategoryShare, Performance, money } from "../components/SalesCharts";
 
-const fmtMoney = (n) =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(
-    Number(n || 0)
-  );
+const presets = [
+  ["overview", "Executive summary", FileText],
+  ["trend_comparison", "Regional trends", ChartSpline],
+  ["anomaly_outlier", "Outliers and losses", ScanSearch],
+];
 
-export default function OverviewView({ bootstrap, filters, overviewData, llmConfig, onOpenLlmModal }) {
+export default function OverviewView({ filters, overviewData, llmConfig, onOpenLlmModal }) {
   const [insightLoading, setInsightLoading] = useState(null);
   const [elapsedSec, setElapsedSec] = useState("0.0");
   const [insightReport, setInsightReport] = useState(null);
@@ -24,12 +25,13 @@ export default function OverviewView({ bootstrap, filters, overviewData, llmConf
   }, [insightLoading]);
 
   const runPreset = async (presetKey) => {
+    if (!llmConfig.is_configured) return onOpenLlmModal();
     setInsightError(null);
     setInsightLoading(presetKey);
     setElapsedSec("0.0");
     try {
       const res = await api.presetInsight(presetKey, filters, llmConfig);
-      setInsightReport(res);
+      setInsightReport({...res, provider: llmConfig.provider});
     } catch (err) {
       setInsightError(err.message);
     } finally {
@@ -47,7 +49,7 @@ export default function OverviewView({ bootstrap, filters, overviewData, llmConf
         narrativeMarkdown: insightReport.markdown_narrative,
         filters,
         includeDefaultChart: true,
-        llmLabel: `${llmConfig.provider} / ${llmConfig.model}`,
+        llmLabel: `${insightReport.provider} / ${insightReport.model}`,
         filename: `${insightReport.preset_key}_briefing`,
       });
     } catch (err) {
@@ -57,160 +59,53 @@ export default function OverviewView({ bootstrap, filters, overviewData, llmConf
     }
   };
 
-  const kpis = overviewData?.kpis || {
-    orders: 0,
-    total_sales: 0,
-    total_profit: 0,
-    margin_pct: 0,
-    avg_discount_pct: 0,
-    countries: 0,
-  };
-  const rawQ = bootstrap?.raw_quality;
-  const cleanQ = bootstrap?.clean_quality;
-
-  return (
-    <>
-      {/* Unified Connected KPI Strip */}
-      <div className="metric-strip">
-        <div className="metric-cell">
-          <span className="metric-label">Orders</span>
-          <span className="metric-value">{kpis.orders.toLocaleString()}</span>
-          <span className="metric-note">{kpis.countries} countries</span>
-        </div>
-        <div className="metric-cell">
-          <span className="metric-label">Gross revenue</span>
-          <span className="metric-value">{fmtMoney(kpis.total_sales)}</span>
-          <span className="metric-note">USD total sales</span>
-        </div>
-        <div className="metric-cell">
-          <span className="metric-label">Net profit</span>
-          <span className="metric-value" style={{ color: kpis.total_profit >= 0 ? "#15803d" : "#b91c1c" }}>
-            {fmtMoney(kpis.total_profit)}
-          </span>
-          <span className="metric-note">After discounts &amp; freight</span>
-        </div>
-        <div className="metric-cell">
-          <span className="metric-label">Profit margin</span>
-          <span className="metric-value">{kpis.margin_pct.toFixed(2)}%</span>
-          <span className="metric-note">Weighted net / sales</span>
-        </div>
-        <div className="metric-cell">
-          <span className="metric-label">Average discount</span>
-          <span className="metric-value">{kpis.avg_discount_pct.toFixed(1)}%</span>
-          <span className="metric-note">Query: {overviewData?.elapsed_ms ?? 0} ms</span>
-        </div>
-      </div>
-
-      {/* Asymmetric Main Row */}
-      <div className="grid-asymmetric">
-        <section className="panel">
-          <div className="panel-header">
-            <div>
-              <h2 className="panel-title">Monthly revenue &amp; margin</h2>
-              <p className="panel-sub">Order volume revenue (bars) against net profit margin % (line)</p>
-            </div>
-            <span className="tag mono">{overviewData?.elapsed_ms ?? 0} ms</span>
+  const [group, setGroup] = useState("Region");
+  const regions = group === "Region";
+  const rows = regions ? overviewData.regions : overviewData.category_summary;
+  const [showAll, setShowAll] = useState(false);
+  return <>
+    <Performance data={overviewData}/>
+    <div className="dashboard-grid">
+      <SalesTrend monthly={overviewData.monthly}/>
+      <CategoryShare rows={overviewData.category_summary}/>
+      <section className="panel breakdown">
+        <div className="panel-header"><h2>Sales breakdown</h2>
+          <div className="segmented">
+            {["Region", "Category"].map(name => <button key={name} className={group === name ? "active" : ""}
+              onClick={() => setGroup(name)}>{name}</button>)}
           </div>
-          <PlotlyChart figure={overviewData?.preview_chart} height={350} />
-        </section>
-
-        <section className="panel" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 16 }}>
-          <div>
-            <div className="panel-header">
-              <div>
-                <h2 className="panel-title">Category breakdown</h2>
-                <p className="panel-sub">Active slice totals by product line</p>
-              </div>
-            </div>
-
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Category</th>
-                    <th style={{ textAlign: "right" }}>Orders</th>
-                    <th style={{ textAlign: "right" }}>Sales</th>
-                    <th style={{ textAlign: "right" }}>Profit</th>
-                    <th style={{ textAlign: "right" }}>Margin</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(overviewData?.category_summary || []).map((row) => (
-                    <tr key={row.product_category}>
-                      <td>
-                        <strong>{row.product_category}</strong>
-                      </td>
-                      <td className="num" style={{ textAlign: "right" }}>
-                        {Number(row.orders).toLocaleString()}
-                      </td>
-                      <td className="num" style={{ textAlign: "right" }}>
-                        {fmtMoney(row.sales)}
-                      </td>
-                      <td
-                        className="num"
-                        style={{
-                          textAlign: "right",
-                          color: Number(row.profit) >= 0 ? "#15803d" : "#b91c1c",
-                          fontWeight: 500,
-                        }}
-                      >
-                        {fmtMoney(row.profit)}
-                      </td>
-                      <td className="num" style={{ textAlign: "right" }}>
-                        {Number(row.margin_pct).toFixed(1)}%
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <div style={{ borderTop: "1px solid var(--border)", paddingTop: 14 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-              <div>
-                <div style={{ fontSize: 13.5, fontWeight: 600 }}>Written briefings</div>
-                <div style={{ fontSize: 12, color: "var(--ink-muted)" }}>
-                  Generate a narrative summary for the current filter view
-                </div>
-              </div>
-              {!llmConfig.api_key && llmConfig.provider !== "ollama" && (
-                <button type="button" className="btn btn-sm" onClick={onOpenLlmModal}>
-                  Connect model
-                </button>
-              )}
-            </div>
-
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 7 }}>
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                disabled={!!insightLoading}
-                onClick={() => runPreset("overview")}
-              >
-                Executive overview
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                disabled={!!insightLoading}
-                onClick={() => runPreset("trend_comparison")}
-              >
-                Trends &amp; regions
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                disabled={!!insightLoading}
-                onClick={() => runPreset("anomaly_outlier")}
-              >
-                Outliers &amp; losses
-              </button>
-            </div>
-          </div>
-        </section>
-      </div>
-
+        </div>
+        <div className="table-wrap">
+          <table className="data-table"><thead><tr>
+            <th>{group}</th><th>Orders</th><th>Revenue</th><th>Profit</th><th>Margin</th>
+          </tr></thead><tbody>
+            {rows.slice(0,showAll ? undefined : 5).map(row => {
+              const name = regions ? row.region : row.product_category;
+              return <tr key={name}>
+                <td>{name}</td><td>{row.orders.toLocaleString()}</td><td>{money(row.sales)}</td>
+                <td>{money(row.profit)}</td><td><span className={row.margin_pct < 0 ? "negative" : "positive"}>{row.margin_pct.toFixed(1)}%</span></td>
+              </tr>;
+            })}
+          </tbody></table>
+        </div>
+        {rows.length > 5 && <button className="text-action" onClick={() => setShowAll(!showAll)}>{showAll ? "Show less" : "View all regions"}</button>}
+      </section>
+      <section className="panel briefings">
+        <svg className="waves" viewBox="0 0 230 120" aria-hidden="true">
+          {Array.from({ length: 22 }, (_, i) =>
+            <path key={i} fill="none" stroke="currentColor" strokeWidth=".9"
+              d={"M0 " + (104+i) + " Q85 " + (112-i*3) + " 125 " + (62+i) + " T245 " + (-20+i*5)}/>)}
+        </svg>
+        <h2><Sparkles size={19}/> AI briefings</h2>
+        <p>Generate a report for the selected sales data.</p>
+        {presets.map(([key, name, Icon]) => <button className="preset" key={key}
+          disabled={!!insightLoading} onClick={() => runPreset(key)}>
+          {insightLoading === key ? <Loader2 size={16} className="spin"/> : <Icon size={16}/>}
+          {name}<ChevronRight size={15}/>
+        </button>)}
+      </section>
+    </div>
+    <div className="data-note">{overviewData.row_count.toLocaleString()} order lines · {overviewData.kpis.countries} countries · {overviewData.kpis.avg_discount_pct}% average discount · {overviewData.elapsed_ms} ms query</div>
       {/* Generated Briefing Output */}
       {insightLoading && (
         <div className="status-run">
@@ -302,14 +197,23 @@ export default function OverviewView({ bootstrap, filters, overviewData, llmConf
         </section>
       )}
 
-      {/* Data Quality & Schema Audit */}
+  </>;
+}
+
+export function QualityView({ bootstrap }) {
+  const rawQ = bootstrap.raw_quality;
+  const cleanQ = bootstrap.clean_quality;
+  return <>
+    <div className="panel"><h2>{bootstrap.dataset_name}</h2><p>{bootstrap.schema.business_context}</p>
+      <div className="data-note">Full dataset · {bootstrap.total_rows.toLocaleString()} rows · {bootstrap.storage_mode} · {bootstrap.load_time_ms} ms load time</div>
+    </div>
       {rawQ && cleanQ && (
         <section className="panel">
           <div className="panel-header">
             <div>
               <h2 className="panel-title">Data health &amp; ingestion audit</h2>
               <p className="panel-sub">
-                Raw vs. cleaned validation checks, IQR outlier flags, and PII anonymization (customer names removed)
+                Raw and cleaned data across all years and regions
               </p>
             </div>
             <span className="tag tag-green">{cleanQ.completeness_score_pct}% complete</span>
@@ -413,6 +317,5 @@ export default function OverviewView({ bootstrap, filters, overviewData, llmConf
           </div>
         </section>
       )}
-    </>
-  );
+    </>;
 }

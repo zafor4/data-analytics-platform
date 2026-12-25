@@ -39,7 +39,7 @@ def compute_overview_tables(df: pd.DataFrame) -> Dict[str, pd.DataFrame]:
     kpis = pd.DataFrame(
         [
             {
-                "Total Orders": len(df),
+                "Total Orders": int(df["order_id"].nunique()),
                 "Total Sales ($)": round(float(df["sales"].sum()), 2),
                 "Total Profit ($)": round(float(df["profit"].sum()), 2),
                 "Avg Profit Margin (%)": round(float(df["profit_margin_pct"].mean()), 2),
@@ -51,7 +51,7 @@ def compute_overview_tables(df: pd.DataFrame) -> Dict[str, pd.DataFrame]:
     by_category = (
         df.groupby("product_category", observed=True)
         .agg(
-            orders=("order_id", "count"),
+            orders=("order_id", "nunique"),
             sales=("sales", "sum"),
             profit=("profit", "sum"),
             avg_margin_pct=("profit_margin_pct", "mean"),
@@ -80,7 +80,7 @@ def compute_trend_comparison_tables(df: pd.DataFrame) -> Dict[str, pd.DataFrame]
     yearly = (
         df.groupby("order_year", observed=True)
         .agg(
-            orders=("order_id", "count"),
+            orders=("order_id", "nunique"),
             sales=("sales", "sum"),
             profit=("profit", "sum"),
             avg_discount=("discount", "mean"),
@@ -94,7 +94,7 @@ def compute_trend_comparison_tables(df: pd.DataFrame) -> Dict[str, pd.DataFrame]
     regional = (
         df.groupby("region", observed=True)
         .agg(
-            orders=("order_id", "count"),
+            orders=("order_id", "nunique"),
             sales=("sales", "sum"),
             profit=("profit", "sum"),
             avg_margin_pct=("profit_margin_pct", "mean"),

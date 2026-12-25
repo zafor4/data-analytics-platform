@@ -10,7 +10,7 @@ import streamlit as st
 
 from src.advanced.anomaly import detect_anomalies, explain_anomalies_with_llm
 from src.advanced.react_agent import ReActAnalyticsAgent
-from src.config import CHART_PALETTE, DATASET_NAME, LLMConfig
+from src.config import CHART_PALETTE, LLMConfig
 from src.data.loader import DataBackend
 from src.llm.client import LLMClient, LLMError
 from src.viz.auto_chart import render_ai_chart
@@ -158,7 +158,7 @@ def render_advanced_tab(
                 st.markdown(nar_text)
 
                 dataset_meta = {
-                    "Dataset": DATASET_NAME,
+                    "Dataset": backend.schema.dataset_name,
                     "Active Rows": f"{len(df):,} / {len(backend.df):,}",
                     "Anomaly Method": method,
                     "Flagged Anomalies": f"{detection.anomaly_count:,} ({detection.anomaly_pct}%)",
@@ -224,7 +224,7 @@ def render_advanced_tab(
 
         preset_react_queries = [
             "Find which product category has the lowest profit margin, inspect its anomalies using detect_anomalies, and visualize sub-category profitability.",
-            "Compare revenue growth across regions from 2011 to 2014, identify the fastest growing market, and chart the trend.",
+            "Compare revenue growth across regions for the selected years, identify the fastest growing market, and chart the trend.",
             "Investigate whether high-discount orders in EMEA or Southeast Asia are driving severe losses and visualize the worst sub-categories.",
         ]
         p_cols = st.columns(3)

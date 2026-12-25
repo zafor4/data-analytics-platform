@@ -125,13 +125,13 @@ def _render_plotly_via_matplotlib(
                 ax.set_xlabel("Metric Value (Top 15 Countries)")
                 plotted_any = True
         elif t_type in {"box", "violin", "histogram"}:
-            vals = [float(v) for v in (trace.y if trace.y is not None else (trace.x or [])) if pd.notna(v)]
+            vals = [float(v) for v in (trace.y if trace.y is not None else (trace.x if trace.x is not None else [])) if pd.notna(v)]
             if vals:
                 ax.hist(vals, bins=30, alpha=0.55, color=color, label=name)
                 plotted_any = True
         elif t_type in {"sunburst", "sankey"}:
-            labels = list(getattr(trace, "labels", None) or (trace.node.label if hasattr(trace, "node") and trace.node else []))
-            values = list(getattr(trace, "values", None) or (trace.link.value if hasattr(trace, "link") and trace.link else []))
+            labels = list(trace.labels if t_type == "sunburst" else trace.node.label)
+            values = list(trace.values if t_type == "sunburst" else trace.link.value)
             if labels and values:
                 n = min(len(labels), len(values), 12)
                 ax.barh([str(l)[:22] for l in labels[:n]][::-1], [float(v) for v in values[:n]][::-1], color=CHART_PALETTE[1])
@@ -296,7 +296,7 @@ def export_report_pdf(
         story.append(Spacer(1, 8))
 
     # 2. AI-Generated Narrative
-    story.append(Paragraph("2. AI-Generated Analytical Narrative", h2_style))
+    story.append(Paragraph("2. Analysis", h2_style))
     for kind, content in _parse_markdown_lines(narrative_markdown):
         if kind in {"h1", "h2"}:
             story.append(Paragraph(_escape_rl(content), h2_style))
@@ -426,7 +426,7 @@ def export_report_docx(
     )
 
     # 2. Narrative
-    doc.add_heading("2. AI-Generated Analytical Narrative", level=1)
+    doc.add_heading("2. Analysis", level=1)
     for kind, content in _parse_markdown_lines(narrative_markdown):
         if kind == "h1":
             doc.add_heading(content, level=1)

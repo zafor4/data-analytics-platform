@@ -6,7 +6,7 @@ import PlotlyChart from "../components/PlotlyChart";
 
 const AGENT_STARTERS = [
   "Find which product category has the lowest profit margin, inspect its anomalies using detect_anomalies, and visualize sub-category profitability.",
-  "Compare revenue growth across regions from 2011 to 2014, identify the fastest-growing market, and chart the trend.",
+  "Compare revenue growth across regions for the selected years, identify the fastest-growing market, and chart the trend.",
   "Investigate whether high-discount orders in EMEA or Southeast Asia drive severe losses and visualize the worst sub-categories.",
 ];
 
@@ -37,6 +37,8 @@ export default function AdvancedLabView({ filters, llmConfig, sessionId, onOpenL
 
   useEffect(() => {
     let active = true;
+    setExplanation(null);
+    setAnomData(null);
     setAnomLoading(true);
     setAnomError(null);
     api
@@ -71,6 +73,7 @@ export default function AdvancedLabView({ filters, llmConfig, sessionId, onOpenL
 
   const handleExplainAnomalies = async () => {
     setAnomError(null);
+    if (!llmConfig.is_configured) return onOpenLlmModal();
     setExplaining(true);
     setExplainElapsed("0.0");
     try {
@@ -82,7 +85,7 @@ export default function AdvancedLabView({ filters, llmConfig, sessionId, onOpenL
         topN,
         llm: llmConfig,
       });
-      setExplanation(res);
+      setExplanation({...res, method, contamination, zThreshold, topN, provider: llmConfig.provider});
     } catch (err) {
       setAnomError(err.message);
     } finally {
@@ -99,15 +102,16 @@ export default function AdvancedLabView({ filters, llmConfig, sessionId, onOpenL
       filters,
       charts: anomData.scatter_figure ? [{ caption: "Sales vs. Profit Anomalies", figure: anomData.scatter_figure }] : [],
       resultRows: (anomData.anomalies || []).slice(0, 15),
-      llmLabel: `${llmConfig.provider} / ${llmConfig.model}`,
+      llmLabel: `${explanation.provider} / ${explanation.model}`,
       filename: "anomaly_review",
-    });
+    }).catch(err => setAnomError(err.message));
   };
 
   const runAgent = async (qOverride) => {
     const q = (qOverride ?? agentQuestion).trim();
     if (!q || agentRunning) return;
     setAgentQuestion(q);
+    if (!llmConfig.is_configured) return onOpenLlmModal();
     setAgentError(null);
     setAgentRunning(true);
     setAgentElapsed("0.0");
@@ -148,7 +152,7 @@ export default function AdvancedLabView({ filters, llmConfig, sessionId, onOpenL
           </button>
         </div>
 
-        {!llmConfig.api_key && llmConfig.provider !== "ollama" && (
+        {!llmConfig.is_configured && (
           <button type="button" className="btn btn-sm" onClick={onOpenLlmModal}>
             Connect model
           </button>
@@ -326,7 +330,7 @@ export default function AdvancedLabView({ filters, llmConfig, sessionId, onOpenL
               </div>
             )}
 
-            {explanation && !explaining && (
+            {explanation && explanation.method === method && explanation.contamination === contamination && explanation.zThreshold === zThreshold && explanation.topN === topN && !explaining && (
               <div
                 style={{
                   marginBottom: 16,

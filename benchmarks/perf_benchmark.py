@@ -43,7 +43,7 @@ def run_benchmark(n_iterations: int = 20) -> None:
     pq_pd = pd.read_parquet(PROCESSED_PARQUET_PATH)
     pq_load_ms = (time.perf_counter() - t1) * 1000.0
     opt_mem_mb = backend.df.memory_usage(deep=True).sum() / (1024 * 1024)
-    arrow_mem_mb = backend.arrow_table.nbytes / (1024 * 1024)
+    arrow_mem_mb = backend.arrow_table.nbytes / (1024 * 1024) if backend.arrow_table is not None else 0.0
 
     # 3. Filtered aggregation latency (20 iterations) using dynamic year bounds
     max_yr = int(backend.df["order_year"].max())
@@ -78,13 +78,16 @@ def run_benchmark(n_iterations: int = 20) -> None:
 
     print("\n=== Task A4 Performance & Memory Trade-Off Benchmark ===")
     print(f"Dataset Rows: {len(backend.df):,} | Columns: {len(backend.df.columns)}")
-    print(f"Target SLA: < 500.0 ms -> PASS (DuckDB+Arrow avg = {duck_avg:.2f} ms, max = {duck_max:.2f} ms)\n")
+    verdict = "PASS" if duck_max < 500 else "FAIL"
+    print(f"Target SLA: < 500.0 ms -> {verdict} (DuckDB+Arrow avg = {duck_avg:.2f} ms, max = {duck_max:.2f} ms)\n")
     print("| Storage / Engine | Disk Size (KB) | Load Time (ms) | In-Memory Footprint (MB) | Filtered Agg Avg (ms) |")
     print("| :--- | :---: | :---: | :---: | :---: |")
     print(f"| Raw CSV + pandas (unoptimized) | {csv_kb:,.1f} | {csv_load_ms:.2f} | {raw_mem_mb:.2f} | {pd_avg:.2f} |")
     print(f"| Snappy Parquet + PyArrow + DuckDB | {pq_kb:,.1f} | {pq_load_ms:.2f} | {arrow_mem_mb:.2f} (Arrow) / {opt_mem_mb:.2f} (pandas) | **{duck_avg:.2f}** |")
 
     backend.close()
+    if verdict == "FAIL":
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

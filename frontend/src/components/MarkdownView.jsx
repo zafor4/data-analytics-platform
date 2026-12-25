@@ -1,4 +1,5 @@
 import React, { useMemo } from "react";
+import DOMPurify from "dompurify";
 import { marked } from "marked";
 
 marked.setOptions({
@@ -13,8 +14,7 @@ export default function MarkdownView({ content }) {
   const html = useMemo(() => {
     if (!content) return "";
     // Strip raw script tags defensively before rendering Markdown
-    const sanitized = String(content).replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "");
-    return marked.parse(sanitized);
+    return DOMPurify.sanitize(marked.parse(String(content)), { USE_PROFILES: { html: true } });
   }, [content]);
 
   return <div className="md-prose" dangerouslySetInnerHTML={{ __html: html }} />;

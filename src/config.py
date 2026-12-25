@@ -43,14 +43,7 @@ THEME_COLORS: Dict[str, str] = {
 }
 
 CHART_PALETTE: List[str] = [
-    "#0F766E",  # Deep Teal
-    "#18181B",  # Charcoal Ink
-    "#C2410C",  # Terracotta
-    "#4338CA",  # Slate Indigo
-    "#B45309",  # Warm Ochre
-    "#15803D",  # Pine Green
-    "#6D28D9",  # Muted Plum
-    "#64748B",  # Cool Slate
+    "#6254E8", "#16B6A0", "#FFA759", "#4987F5", "#E66192", "#2C3860", "#8B6DC8", "#64748B",
 ]
 
 # Business context & semantic descriptions injected into LLM system prompts (Task B1)
@@ -64,17 +57,17 @@ DATASET_BUSINESS_CONTEXT: str = (
 )
 
 COLUMN_DESCRIPTIONS: Dict[str, str] = {
-    "order_id": "Unique transaction order identifier (string).",
+    "order_id": "Order identifier shared by line items of the same order.",
     "order_date": "Date the customer placed the order (datetime, YYYY-MM-DD).",
     "ship_date": "Date the order was shipped (datetime, YYYY-MM-DD).",
     "ship_mode": "Shipping tier: Standard Class, Second Class, First Class, or Same Day.",
     "customer_id": "Anonymized unique customer identifier (PII customer names removed).",
     "customer_segment": "Customer segment: Consumer, Corporate, or Home Office.",
-    "country": "Country where the order was delivered (147 countries for choropleth mapping).",
+    "country": "Country where the order was delivered.",
     "market": "Top-level global market (US, APAC, EU, LATAM, Africa, EMEA, Canada).",
-    "region": "Geographic sales region (13 regions such as Central, South, Oceania, EMEA, Africa, North Asia).",
+    "region": "Geographic sales region (for example Central, South, Oceania, EMEA, Africa, North Asia).",
     "product_category": "Top-level product category: Technology, Furniture, or Office Supplies.",
-    "sub_category": "Granular product sub-category (17 sub-categories: Phones, Chairs, Binders, Storage, Tables, etc.).",
+    "sub_category": "Granular product sub-category (for example Phones, Chairs, Binders, Storage, Tables, etc.).",
     "sales": "Gross order line revenue in USD (float).",
     "quantity": "Number of product units purchased in the order line (integer).",
     "discount": "Fractional discount applied to the order line, from 0.0 (0%) to 0.85 (85%).",
@@ -82,7 +75,7 @@ COLUMN_DESCRIPTIONS: Dict[str, str] = {
     "shipping_cost": "Logistics and shipping cost in USD (float).",
     "order_priority": "Fulfillment priority tier: Low, Medium, High, or Critical.",
     "postal_code": "Postal/ZIP code (imputed with 'Not Provided' for international addresses lacking ZIP codes).",
-    "order_year": "Calendar year extracted from order_date (integer, 2011–2014).",
+    "order_year": "Calendar year extracted from order_date (integer).",
     "order_month": "Year-Month string extracted from order_date (YYYY-MM).",
     "profit_margin_pct": "Computed percentage (profit / sales * 100), clipped safely when sales == 0.",
     "delivery_days": "Number of days elapsed between order_date and ship_date (integer).",

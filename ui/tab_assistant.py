@@ -8,7 +8,7 @@ import pandas as pd
 import streamlit as st
 
 from src.advanced.react_agent import ReActAnalyticsAgent
-from src.config import DATASET_NAME, LLMConfig
+from src.config import LLMConfig
 from src.data.loader import DataBackend
 from src.llm.client import LLMClient
 from src.llm.memory import ConversationMemory
@@ -19,7 +19,7 @@ from ui.helpers import render_chart_with_exports, run_with_elapsed_timer
 
 SAMPLE_QUESTIONS: List[str] = [
     "Which region has the highest total revenue and average margin?",
-    "Show yearly turnover and earnings trends from 2011 to 2014.",
+    "Show yearly turnover and earnings trends for the selected years.",
     "Compare top 8 sub-categories by net profit and average promo discount.",
     "Break down that top region by product category and show profit margin.",
     "Is there a correlation between discount and profit across orders?",
@@ -105,6 +105,9 @@ def render_assistant_tab(
                 {
                     "mode": "react",
                     "question": question_to_run,
+                    "filters": dict(applied_filters),
+                    "row_count": len(df),
+                    "model": f"{llm_config.provider} / {llm_config.model}",
                     "success": res.success,
                     "answer_markdown": res.final_answer,
                     "caption": res.chart_caption,
@@ -129,6 +132,9 @@ def render_assistant_tab(
                 {
                     "mode": "pipeline",
                     "question": question_to_run,
+                    "filters": dict(applied_filters),
+                    "row_count": len(df),
+                    "model": f"{llm_config.provider} / {llm_config.model}",
                     "success": res.success,
                     "answer_markdown": res.answer_markdown,
                     "caption": res.caption,
@@ -234,10 +240,10 @@ def render_assistant_tab(
 
             # Task C4: One-click PDF & Word (.docx) Export of AI Assistant Response
             dataset_meta = {
-                "Dataset": DATASET_NAME,
-                "Active Rows": f"{len(df):,} / {len(backend.df):,}",
+                "Dataset": backend.schema.dataset_name,
+                "Active Rows": f"{entry['row_count']:,} / {len(backend.df):,}",
                 "Columns": backend.schema.column_count,
-                "LLM Model": f"{llm_config.provider} / {llm_config.model}",
+                "LLM Model": entry["model"],
             }
             chart_list = [(entry.get("caption", ""), rendered_fig)] if rendered_fig is not None else []
             ex1, ex2, _ = st.columns([1.4, 1.4, 4.2])
@@ -248,7 +254,7 @@ def render_assistant_tab(
                         question=entry["question"],
                         narrative_markdown=entry["answer_markdown"],
                         dataset_metadata=dataset_meta,
-                        applied_filters=applied_filters,
+                        applied_filters=entry["filters"],
                         chart_figures=chart_list,
                         result_df=res_df,
                     )
@@ -268,7 +274,7 @@ def render_assistant_tab(
                         question=entry["question"],
                         narrative_markdown=entry["answer_markdown"],
                         dataset_metadata=dataset_meta,
-                        applied_filters=applied_filters,
+                        applied_filters=entry["filters"],
                         chart_figures=chart_list,
                         result_df=res_df,
                     )

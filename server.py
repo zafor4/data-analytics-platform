@@ -25,12 +25,13 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 from flask import Flask, Response, jsonify, request, send_from_directory
-from flask_cors import CORS
+from werkzeug.exceptions import BadRequest
 
 from src.advanced.anomaly import detect_anomalies, explain_anomalies_with_llm
 from src.advanced.react_agent import ReActAnalyticsAgent
-from src.config import CHART_PALETTE, DATASET_NAME, LLMConfig, PROJECT_ROOT
+from src.config import CHART_PALETTE, LLMConfig, PROJECT_ROOT
 from src.data.loader import DataBackend, build_data_backend
+from src.data.overview import summarize
 from src.data.query_engine import QueryEngine
 from src.llm.client import LLMClient, LLMError
 from src.llm.insights import generate_preset_insight
@@ -85,11 +86,17 @@ def _build_llm_config_from_payload(llm_payload: Optional[Dict[str, Any]]) -> LLM
     if not llm_payload:
         return LLMConfig()
     provider = str(llm_payload.get("provider") or os.getenv("LLM_PROVIDER", "openai")).strip().lower()
+    defaults = LLMConfig(provider=provider)
+    if provider not in {"openai", "openai_compatible", "anthropic", "ollama"}:
+        raise BadRequest("Unknown model provider.")
+    url = str(llm_payload.get("base_url") or defaults.base_url).strip().rstrip("/")
+    if provider != "ollama" and url != defaults.base_url.rstrip("/") and not llm_payload.get("api_key"):
+        raise BadRequest("Enter a separate API key for a custom endpoint.")
     return LLMConfig(
         provider=provider,
         api_key=str(llm_payload.get("api_key") or ""),
         model=str(llm_payload.get("model") or ""),
-        base_url=str(llm_payload.get("base_url") or ""),
+        base_url=url,
         timeout_seconds=float(llm_payload.get("timeout_seconds") or 45),
     )
 
@@ -97,7 +104,12 @@ def _build_llm_config_from_payload(llm_payload: Optional[Dict[str, Any]]) -> LLM
 def create_app(backend: Optional[DataBackend] = None) -> Flask:
     """Application factory creating the configured Flask server with in-memory DuckDB backend."""
     app = Flask(__name__, static_folder=str(FRONTEND_DIST), static_url_path="")
-    CORS(app)
+    app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024
+
+    @app.errorhandler(BadRequest)
+    def invalid_request(error):
+        return jsonify(error=error.description), 400
+
 
     data_backend = backend if backend is not None else build_data_backend()
     engine = QueryEngine(data_backend)
@@ -125,11 +137,18 @@ def create_app(backend: Optional[DataBackend] = None) -> Flask:
     def apply_filters(filters: Optional[Dict[str, Any]]) -> Tuple[pd.DataFrame, float, Dict[str, Any]]:
         """Apply global dashboard filters through DuckDB QueryEngine and return (df, ms, human_summary)."""
         flt = filters or {}
+        if not isinstance(flt, dict):
+            raise BadRequest("Invalid filters.")
         cat_filters: Dict[str, Any] = {}
         range_filters: Dict[str, Tuple[Any, Any]] = {}
 
-        year_min = int(flt.get("year_min", min(all_years)))
-        year_max = int(flt.get("year_max", max(all_years)))
+        try:
+            year_min = int(flt.get("year_min", min(all_years)))
+            year_max = int(flt.get("year_max", max(all_years)))
+        except (ValueError, TypeError):
+            raise BadRequest("Years must be integers.")
+        if year_min > year_max:
+            raise BadRequest("Invalid year range.")
         range_filters["order_year"] = (year_min, year_max)
 
         filter_defs = [
@@ -149,6 +168,9 @@ def create_app(backend: Optional[DataBackend] = None) -> Flask:
             if vals is None:
                 summary[label] = "All"
                 continue
+            if not isinstance(vals, list) or any(v not in full_opts for v in vals):
+                raise BadRequest(f"Invalid selection for {label}.")
+            vals = list(dict.fromkeys(vals))
             if len(vals) == 0:
                 empty_requested = True
                 summary[label] = "None"
@@ -205,7 +227,7 @@ def create_app(backend: Optional[DataBackend] = None) -> Flask:
         default_cfg = LLMConfig()
         return jsonify(
             {
-                "dataset_name": DATASET_NAME,
+                "dataset_name": data_backend.schema.dataset_name,
                 "storage_mode": data_backend.storage_mode,
                 "load_time_ms": data_backend.load_time_ms,
                 "total_rows": len(full_df),
@@ -251,6 +273,8 @@ def create_app(backend: Optional[DataBackend] = None) -> Flask:
                     },
                     "preview_chart": None,
                     "category_summary": [],
+                    "monthly": [],
+                    "regions": [],
                 }
             )
 
@@ -259,21 +283,7 @@ def create_app(backend: Optional[DataBackend] = None) -> Flask:
         margin_pct = (total_profit / total_sales * 100.0) if total_sales > 0 else 0.0
         avg_discount_pct = float(df["discount"].mean() * 100.0)
 
-        cat_df = (
-            df.groupby("product_category", observed=True)
-            .agg(
-                orders=("order_id", "count"),
-                sales=("sales", "sum"),
-                profit=("profit", "sum"),
-                margin_pct=("profit_margin_pct", "mean"),
-                avg_discount=("discount", "mean"),
-            )
-            .round(2)
-            .reset_index()
-            .sort_values("sales", ascending=False)
-        )
-        cat_df["avg_discount"] = (cat_df["avg_discount"] * 100.0).round(1)
-        _, cat_records = _df_to_safe_records(cat_df, max_rows=10)
+        cat_records = summarize(df, "product_category")
 
         return jsonify(
             {
@@ -281,7 +291,7 @@ def create_app(backend: Optional[DataBackend] = None) -> Flask:
                 "total_rows": len(full_df),
                 "elapsed_ms": elapsed_ms,
                 "kpis": {
-                    "orders": int(len(df)),
+                    "orders": int(df["order_id"].nunique()),
                     "total_sales": round(total_sales, 2),
                     "total_profit": round(total_profit, 2),
                     "margin_pct": round(margin_pct, 2),
@@ -290,6 +300,8 @@ def create_app(backend: Optional[DataBackend] = None) -> Flask:
                 },
                 "preview_chart": _fig_to_dict(build_dual_axis_time_series(df)),
                 "category_summary": cat_records,
+                "monthly": summarize(df, "order_month"),
+                "regions": summarize(df, "region"),
             }
         )
 
@@ -406,7 +418,7 @@ def create_app(backend: Optional[DataBackend] = None) -> Flask:
         memory = get_session_memory(session_id)
 
         if mode == "react":
-            max_steps = int(payload.get("max_steps", 5))
+            max_steps = max(1, min(8, int(payload.get("max_steps", 5))))
             agent = ReActAnalyticsAgent(llm_client=client, schema=data_backend.schema, max_steps=max_steps)
             res = agent.run(question, df)
             cols, rows = _df_to_safe_records(res.result_df, max_rows=100)
@@ -514,6 +526,8 @@ def create_app(backend: Optional[DataBackend] = None) -> Flask:
             return jsonify({"total_rows": 0, "anomaly_count": 0, "anomaly_pct": 0.0, "anomalies": []})
 
         method = str(payload.get("method", "isolation_forest"))
+        if method not in {"isolation_forest", "zscore", "iqr"}:
+            raise BadRequest("Unknown anomaly method.")
         contamination = float(payload.get("contamination", 0.02))
         z_threshold = float(payload.get("z_threshold", 3.0))
 
@@ -579,6 +593,8 @@ def create_app(backend: Optional[DataBackend] = None) -> Flask:
             return jsonify({"error": "No rows match the active filters."}), 400
 
         method = str(payload.get("method", "isolation_forest"))
+        if method not in {"isolation_forest", "zscore", "iqr"}:
+            raise BadRequest("Unknown anomaly method.")
         contamination = float(payload.get("contamination", 0.02))
         z_threshold = float(payload.get("z_threshold", 3.0))
         top_n = int(payload.get("top_n", 5))
@@ -608,7 +624,7 @@ def create_app(backend: Optional[DataBackend] = None) -> Flask:
         llm_label = str(payload.get("llm_label") or LLMConfig().model)
 
         dataset_meta = {
-            "Dataset": DATASET_NAME,
+            "Dataset": data_backend.schema.dataset_name,
             "Active Rows": f"{len(df):,} / {len(full_df):,}",
             "Columns": data_backend.schema.column_count,
             "LLM Model": llm_label,

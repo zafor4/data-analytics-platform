@@ -6,7 +6,7 @@ import PlotlyChart from "../components/PlotlyChart";
 
 const STARTER_QUESTIONS = [
   "Which region has the highest total revenue and average margin?",
-  "Show yearly turnover and earnings trends from 2011 to 2014.",
+  "Show yearly turnover and earnings trends for the selected years.",
   "Compare the top 8 sub-categories by net profit and average discount.",
   "Break down the leading region by product category and profit margin.",
 ];
@@ -38,6 +38,7 @@ export default function AssistantView({
   const askQuestion = async (qText) => {
     const clean = (qText ?? question).trim();
     if (!clean || running) return;
+    if (!llmConfig.is_configured) { setQuestion(clean); onOpenLlmModal(); return; }
     setError(null);
     setRunning(true);
     setElapsedSec("0.0");
@@ -55,6 +56,8 @@ export default function AssistantView({
       setHistory((prev) => [
         {
           ...res,
+          filters,
+          modelLabel: [llmConfig.provider, llmConfig.model].join(" / "),
           id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
           overrideType: "auto",
         },
@@ -70,8 +73,9 @@ export default function AssistantView({
   const handleReset = async () => {
     try {
       await api.resetSession(sessionId);
-    } catch {
-      // Ignore reset error
+    } catch (err) {
+      setError(err.message);
+      return;
     }
     setMemoryTurns(0);
     setHistory([]);
@@ -113,10 +117,10 @@ export default function AssistantView({
         title: "Analytical Memo",
         question: entry.question,
         narrativeMarkdown: entry.answer_markdown,
-        filters,
+        filters: entry.filters,
         charts: entry.chart_figure ? [{ caption: entry.caption, figure: entry.chart_figure }] : [],
         resultRows: entry.result_rows || [],
-        llmLabel: `${llmConfig.provider} / ${llmConfig.model}`,
+        llmLabel: entry.modelLabel,
         filename: "analytical_memo",
       });
     } catch (err) {
@@ -136,12 +140,14 @@ export default function AssistantView({
         format,
         filename: "query_chart",
       });
+    } catch (err) {
+      setError(err.message);
     } finally {
       setExportKey(null);
     }
   };
 
-  const needsConfig = !llmConfig.api_key && llmConfig.provider !== "ollama";
+  const needsConfig = !llmConfig.is_configured;
 
   return (
     <div className="reading-column">
@@ -341,7 +347,7 @@ export default function AssistantView({
                       </tr>
                     </thead>
                     <tbody>
-                      {entry.result_rows.slice(0, 30).map((row, ri) => (
+                      {entry.result_rows.map((row, ri) => (
                         <tr key={ri}>
                           {entry.result_columns.map((c) => (
                             <td key={c} className="num">
@@ -371,7 +377,7 @@ export default function AssistantView({
                           </tr>
                         </thead>
                         <tbody>
-                          {entry.result_rows.slice(0, 30).map((row, ri) => (
+                          {entry.result_rows.map((row, ri) => (
                             <tr key={ri}>
                               {entry.result_columns.map((c) => (
                                 <td key={c} className="num">
@@ -442,7 +448,7 @@ export default function AssistantView({
 
           <div className="memo-footer">
             <span style={{ fontSize: 12, color: "var(--ink-muted)" }}>
-              Export includes active filters, metadata, narrative, chart, and table
+              {entry.filters.year_min} – {entry.filters.year_max} · {entry.modelLabel} · Original filters included
             </span>
             <div style={{ display: "flex", gap: 7 }}>
               <button

@@ -29,12 +29,19 @@ const PROVIDERS = {
   },
 };
 
-export default function LLMSettingsModal({ open, llmConfig, onSave, onClose }) {
+export default function LLMSettingsModal({ open, llmConfig, onSave, onClose, defaults }) {
   const [draft, setDraft] = useState(llmConfig);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState(null);
 
-  if (!open) return null;
+  const dialog = React.useRef(null);
+  React.useEffect(() => {
+    const el = dialog.current;
+    el.showModal();
+    return () => el.close();
+  }, []);
+
+
 
   const meta = PROVIDERS[draft.provider] || PROVIDERS.openai;
 
@@ -44,11 +51,13 @@ export default function LLMSettingsModal({ open, llmConfig, onSave, onClose }) {
     setDraft({
       ...draft,
       provider,
-      model: def.model,
-      base_url: def.base_url,
-      api_key: provider === "ollama" ? "ollama" : draft.api_key === "ollama" ? "" : draft.api_key,
+      model: provider === defaults.provider ? defaults.model : def.model,
+      base_url: provider === defaults.provider ? defaults.base_url : def.base_url,
+      api_key: "",
     });
   };
+
+  React.useEffect(() => setTestResult(null), [draft]);
 
   const handleTest = async () => {
     setTesting(true);
@@ -67,19 +76,19 @@ export default function LLMSettingsModal({ open, llmConfig, onSave, onClose }) {
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <dialog ref={dialog} aria-label="Model settings" onCancel={onClose} onClick={onClose}>
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <strong style={{ fontSize: 15 }}>Language Model Connection</strong>
-          <button type="button" className="btn btn-sm btn-quiet" onClick={onClose}>
+          <button type="button" aria-label="Close settings" className="btn btn-sm btn-quiet" onClick={onClose}>
             <X size={15} />
           </button>
         </div>
 
         <div className="modal-body">
           <div className="form-field">
-            <label>Provider</label>
-            <select value={draft.provider} onChange={(e) => handleProviderChange(e.target.value)}>
+            <label htmlFor="config-provider-8">Provider</label>
+            <select id="config-provider-8" value={draft.provider} onChange={(e) => handleProviderChange(e.target.value)}>
               {Object.entries(PROVIDERS).map(([k, v]) => (
                 <option key={k} value={k}>
                   {v.label}
@@ -89,8 +98,8 @@ export default function LLMSettingsModal({ open, llmConfig, onSave, onClose }) {
           </div>
 
           <div className="form-field">
-            <label>Model identifier</label>
-            <input
+            <label htmlFor="config-model-16">Model identifier</label>
+            <input id="config-model-16"
               type="text"
               className="mono"
               value={draft.model}
@@ -99,8 +108,8 @@ export default function LLMSettingsModal({ open, llmConfig, onSave, onClose }) {
           </div>
 
           <div className="form-field">
-            <label>API base URL</label>
-            <input
+            <label htmlFor="config-api-12">API base URL</label>
+            <input id="config-api-12"
               type="text"
               className="mono"
               value={draft.base_url}
@@ -110,8 +119,8 @@ export default function LLMSettingsModal({ open, llmConfig, onSave, onClose }) {
 
           {meta.needsKey && (
             <div className="form-field">
-              <label>API key (stored in browser session only)</label>
-              <input
+              <label htmlFor="config-api-38">API key (kept in memory until refresh)</label>
+            <input id="config-api-38"
                 type="password"
                 value={draft.api_key}
                 onChange={(e) => setDraft({ ...draft, api_key: e.target.value })}
@@ -121,8 +130,8 @@ export default function LLMSettingsModal({ open, llmConfig, onSave, onClose }) {
           )}
 
           <div className="form-field">
-            <label>Request timeout (seconds)</label>
-            <input
+            <label htmlFor="config-request-25">Request timeout (seconds)</label>
+            <input id="config-request-25"
               type="number"
               min={10}
               max={120}
@@ -146,8 +155,10 @@ export default function LLMSettingsModal({ open, llmConfig, onSave, onClose }) {
           <button
             type="button"
             className="btn btn-primary"
+            disabled={!draft.model.trim() || !draft.base_url.trim() || draft.timeout_seconds < 10 || draft.timeout_seconds > 120}
             onClick={() => {
-              onSave(draft);
+              onSave({...draft, is_configured: Boolean(draft.api_key || draft.provider === "ollama" ||
+                  (draft.provider === defaults.provider && defaults.is_configured && draft.base_url === defaults.base_url))});
               onClose();
             }}
           >
@@ -155,6 +166,6 @@ export default function LLMSettingsModal({ open, llmConfig, onSave, onClose }) {
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

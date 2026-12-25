@@ -141,7 +141,9 @@ class QueryEngine:
         sql = f"SELECT * FROM {self.backend.table_name} {where_sql}".strip()
 
         t0 = time.perf_counter()
-        df = self.backend.conn.execute(sql, params).df()
+        # Fetch before releasing the shared connection to another Flask request.
+        with self.backend.query_lock:
+            df = self.backend.conn.execute(sql, params).df()
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
 
         self._record_log("filter_rows", elapsed_ms, len(df))
@@ -216,7 +218,9 @@ class QueryEngine:
         ).strip()
 
         t0 = time.perf_counter()
-        df = self.backend.conn.execute(sql, params).df()
+        # Fetch before releasing the shared connection to another Flask request.
+        with self.backend.query_lock:
+            df = self.backend.conn.execute(sql, params).df()
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
 
         self._record_log(query_mode, elapsed_ms, len(df))
@@ -236,4 +240,5 @@ class QueryEngine:
         """Append query metrics to the in-memory query log and emit debug log."""
         entry = {"mode": mode, "elapsed_ms": elapsed_ms, "rows": rows}
         self.query_log.append(entry)
+        del self.query_log[:-500]
         logger.info("QueryEngine [%s]: %d rows in %.2f ms", mode, rows, elapsed_ms)

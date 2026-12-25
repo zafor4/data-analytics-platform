@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import streamlit as st
 
-from src.config import DATASET_NAME
 from src.data.loader import DataBackend, build_data_backend
 from src.data.query_engine import QueryEngine
 from ui.sidebar import render_sidebar
@@ -92,7 +91,7 @@ def main() -> None:
         f"""
         <div class="hero-banner">
             <h1>AI-Powered Data Analytics &amp; Visualization Platform</h1>
-            <p>Dataset: <b>{DATASET_NAME}</b> &nbsp;|&nbsp; Backend: <b>DuckDB + PyArrow ({backend.load_time_ms:.0f}ms cold load)</b> &nbsp;|&nbsp; Active Slice: <b>{len(active_df):,} orders</b></p>
+            <p>Dataset: <b>{backend.schema.dataset_name}</b> &nbsp;|&nbsp; Backend: <b>DuckDB + PyArrow ({backend.load_time_ms:.0f}ms cold load)</b> &nbsp;|&nbsp; Active Slice: <b>{len(active_df):,} order lines</b></p>
         </div>
         """,
         unsafe_allow_html=True,

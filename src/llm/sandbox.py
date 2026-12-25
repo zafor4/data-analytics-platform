@@ -22,14 +22,18 @@ risks. This module enforces defense-in-depth across three layers:
    and passes a defensive deep copy of `df` so live application state cannot be mutated.
 
 3. **Execution Timeout Guard:**
-   Executes the compiled code object inside a bounded worker thread with a configurable
+   Executes the compiled code object inside a separate Python process with a configurable
    wall-clock timeout (default 5.0 seconds) to guard against accidental infinite loops.
 """
 
 from __future__ import annotations
 
 import ast
-import concurrent.futures
+import io
+import json
+import os
+import subprocess
+import sys
 import re
 import time
 from dataclasses import dataclass
@@ -256,7 +260,7 @@ def execute_sandboxed_code(
     t0 = time.perf_counter()
 
     try:
-        tree = validate_code_ast(cleaned_code)
+        validate_code_ast(cleaned_code)
     except SandboxSecurityError as exc:
         return SandboxExecutionResult(
             success=False,
@@ -274,40 +278,34 @@ def execute_sandboxed_code(
             cleaned_code=cleaned_code,
         )
 
-    compiled = compile(tree, filename="<llm_sandbox>", mode="exec")
-
-    # Isolated globals/locals namespace — no OS, file I/O, or network handles exposed
-    restricted_globals: Dict[str, Any] = {
-        "__builtins__": dict(SAFE_BUILTINS),
-        "pd": pd,
-        "np": np,
-        "df": df.copy(deep=True),
-    }
-    restricted_locals: Dict[str, Any] = {}
-
-    def _run() -> Any:
-        exec(compiled, restricted_globals, restricted_locals)  # noqa: S102
-        if "result" in restricted_locals:
-            return restricted_locals["result"]
-        if "result" in restricted_globals:
-            return restricted_globals["result"]
-        raise ValueError("Executed code did not assign a `result` variable.")
-
+    # A thread timeout cannot stop the running code. communicate() enforces
+    # the deadline across startup, execution and output, then reaps the child.
     try:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-            future = pool.submit(_run)
-            raw_res = future.result(timeout=timeout_seconds)
-
-        result_df = normalize_result_to_dataframe(raw_res)
-        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        buf = io.BytesIO()
+        buf.write(json.dumps(cleaned_code).encode() + b"\n")
+        df.reset_index(drop=True).to_feather(buf)
+        worker = subprocess.run(
+            [sys.executable, "-I", os.path.abspath(__file__)],
+            input=buf.getvalue(),
+            capture_output=True,
+            timeout=timeout_seconds,
+            env={key: os.environ[key] for key in ("SYSTEMROOT", "TMPDIR", "TEMP", "TMP", "PATH")
+                 if key in os.environ},
+        )
+        if worker.returncode:
+            return SandboxExecutionResult(
+                success=False, error=worker.stderr.decode(errors="replace").strip()[-1000:] or "Worker failed.",
+                elapsed_ms=round((time.perf_counter() - t0) * 1000, 2), cleaned_code=cleaned_code,
+            )
+        result_df = pd.read_feather(io.BytesIO(worker.stdout))
         return SandboxExecutionResult(
             success=True,
             result_df=result_df,
-            raw_result=raw_res,
-            elapsed_ms=elapsed_ms,
+            raw_result=result_df,
+            elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 2),
             cleaned_code=cleaned_code,
         )
-    except concurrent.futures.TimeoutError:
+    except subprocess.TimeoutExpired:
         return SandboxExecutionResult(
             success=False,
             error=f"Sandboxed code execution timed out after {timeout_seconds:.1f}s.",
@@ -321,3 +319,26 @@ def execute_sandboxed_code(
             elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 2),
             cleaned_code=cleaned_code,
         )
+
+
+def _execute_worker() -> None:
+    """Read the validated query and columnar data from the parent process."""
+    code = json.loads(sys.stdin.buffer.readline())
+    frame = pd.read_feather(io.BytesIO(sys.stdin.buffer.read()))
+    namespace = {"__builtins__": dict(SAFE_BUILTINS), "df": frame, "pd": pd, "np": np}
+    compiled = compile(validate_code_ast(code), filename="<llm_sandbox>", mode="exec")
+    exec(compiled, namespace)
+    if "result" not in namespace:
+        raise ValueError("Executed code did not assign a result variable.")
+    result = normalize_result_to_dataframe(namespace["result"]).reset_index(drop=True)
+    result.columns = [" / ".join(map(str, c)) if isinstance(c, tuple) else str(c) for c in result.columns]
+    output = io.BytesIO()
+    result.to_feather(output)
+    sys.stdout.buffer.write(output.getvalue())
+
+
+if __name__ == "__main__":
+    try:
+        _execute_worker()
+    except Exception as exc:
+        sys.exit(f"{type(exc).__name__}: {exc}")

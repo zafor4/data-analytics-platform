@@ -1,172 +1,83 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ChevronDown, RotateCcw } from "lucide-react";
+import { CalendarDays, ChevronDown, ListFilter, RotateCcw, X } from "lucide-react";
 
-function MultiSelectFilter({ label, options, selected, onChange }) {
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef(null);
+const fields = { markets: "Market", regions: "Region", categories: "Category", segments: "Segment", ship_modes: "Ship mode" };
 
-  useEffect(() => {
-    const onDocClick = (e) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", onDocClick);
-    return () => document.removeEventListener("mousedown", onDocClick);
-  }, []);
-
-  const isFiltered = selected.length < options.length;
-  const summaryText =
-    selected.length === options.length
-      ? "All"
-      : selected.length === 0
-      ? "None"
-      : selected.length === 1
-      ? selected[0]
-      : `${selected.length} selected`;
-
-  const toggleItem = (item) => {
-    if (selected.includes(item)) {
-      onChange(selected.filter((v) => v !== item));
-    } else {
-      onChange([...selected, item]);
-    }
+export function defaults(options) {
+  return {
+    year_min: options.min_year, year_max: options.max_year,
+    ...Object.fromEntries(Object.keys(fields).map(k => [k, options[k] || []])),
   };
+}
 
-  return (
-    <div className="filter-group" ref={wrapRef}>
-      <button
-        type="button"
-        className={`filter-btn ${isFiltered ? "active" : ""}`}
-        onClick={() => setOpen((o) => !o)}
-      >
-        <span>
-          {label}: <strong>{summaryText}</strong>
-        </span>
-        <ChevronDown size={13} />
-      </button>
-
-      {open && (
-        <div className="filter-popover">
-          <div className="filter-popover-actions">
-            <button type="button" onClick={() => onChange([...options])}>
-              Select all
-            </button>
-            <button type="button" onClick={() => onChange([])}>
-              Clear
-            </button>
-          </div>
-          {options.map((opt) => (
-            <label key={opt} className="filter-option">
-              <input
-                type="checkbox"
-                checked={selected.includes(opt)}
-                onChange={() => toggleItem(opt)}
-              />
-              <span>{opt}</span>
-            </label>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+export function restoreFilters(options) {
+  const initial = defaults(options);
+  try {
+    const saved = JSON.parse(sessionStorage.getItem("meridian_filters"));
+    if (saved && saved.year_min >= initial.year_min && saved.year_max <= initial.year_max &&
+      saved.year_min <= saved.year_max && Object.keys(fields).every(k =>
+        Array.isArray(saved[k]) && saved[k].every(value => initial[k].includes(value)))) return saved;
+  } catch { /* Ignore invalid saved filters. */ }
+  return initial;
 }
 
 export default function GlobalFilterBar({ options, filters, onChange, onReset }) {
-  if (!options) return null;
-
-  const years = [];
-  for (let y = options.min_year; y <= options.max_year; y++) {
-    years.push(y);
+  const [panel, setPanel] = useState(null);
+  const [draft, setDraft] = useState(filters);
+  const dialog = useRef(null);
+  const years = Array.from({length: options.max_year - options.min_year + 1}, (_, i) => options.min_year + i);
+  const active = Object.keys(fields).filter(k => filters[k].length !== options[k]?.length);
+  const custom = filters.year_min !== options.min_year || filters.year_max !== options.max_year;
+  useEffect(() => {
+    if (panel) dialog.current.showModal();
+  }, [panel]);
+  function open(key) {
+    setDraft(filters);
+    setPanel(key);
   }
-
-  const hasActiveFilter =
-    filters.year_min !== options.min_year ||
-    filters.year_max !== options.max_year ||
-    (options.markets?.length > 0 && filters.markets.length < options.markets.length) ||
-    filters.regions.length < options.regions.length ||
-    filters.categories.length < options.categories.length ||
-    filters.segments.length < options.segments.length ||
-    filters.ship_modes.length < options.ship_modes.length;
-
-  return (
-    <div className="filter-bar">
-      <span className="filter-tag">Filters</span>
-
-      <div className="year-picker">
-        <span>Period</span>
-        <select
-          value={filters.year_min}
-          onChange={(e) => {
-            const val = Number(e.target.value);
-            onChange({ ...filters, year_min: val, year_max: Math.max(val, filters.year_max) });
-          }}
-        >
-          {years.map((y) => (
-            <option key={y} value={y}>
-              {y}
-            </option>
-          ))}
-        </select>
-        <span>to</span>
-        <select
-          value={filters.year_max}
-          onChange={(e) => {
-            const val = Number(e.target.value);
-            onChange({ ...filters, year_max: val, year_min: Math.min(val, filters.year_min) });
-          }}
-        >
-          {years.map((y) => (
-            <option key={y} value={y}>
-              {y}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {options.markets?.length > 0 && (
-        <MultiSelectFilter
-          label="Market"
-          options={options.markets}
-          selected={filters.markets}
-          onChange={(markets) => onChange({ ...filters, markets })}
-        />
-      )}
-
-      <MultiSelectFilter
-        label="Region"
-        options={options.regions}
-        selected={filters.regions}
-        onChange={(regions) => onChange({ ...filters, regions })}
-      />
-
-      <MultiSelectFilter
-        label="Category"
-        options={options.categories}
-        selected={filters.categories}
-        onChange={(categories) => onChange({ ...filters, categories })}
-      />
-
-      <MultiSelectFilter
-        label="Segment"
-        options={options.segments}
-        selected={filters.segments}
-        onChange={(segments) => onChange({ ...filters, segments })}
-      />
-
-      <MultiSelectFilter
-        label="Ship mode"
-        options={options.ship_modes}
-        selected={filters.ship_modes}
-        onChange={(ship_modes) => onChange({ ...filters, ship_modes })}
-      />
-
-      {hasActiveFilter && (
-        <button type="button" className="btn btn-sm btn-quiet" onClick={onReset}>
-          <RotateCcw size={12} />
-          Reset
-        </button>
-      )}
-    </div>
-  );
+  function select(key, values) { setDraft(prev => ({...prev, [key]: values})); }
+  return <div className="filter-bar">
+    {(active.length > 0 || custom) && <button type="button" className="icon-btn" title="Reset filters" aria-label="Reset filters" onClick={onReset}><RotateCcw size={16}/></button>}
+    <button className="btn" onClick={() => open("Period")}><CalendarDays size={15}/>
+      {filters.year_min === filters.year_max ? filters.year_min : filters.year_min + " – " + filters.year_max}<ChevronDown size={14}/>
+    </button>
+    <button className={"btn" + (active.length ? " selected" : "")} onClick={() => open("Filters")}>
+      <ListFilter size={16}/> Filters{active.length > 0 && " (" + active.length + ")"}
+    </button>
+    <dialog ref={dialog} aria-labelledby="filter-title" onClose={() => setPanel(null)}
+        onClick={e => { if (e.target === dialog.current) dialog.current.close(); }}>
+      <form onSubmit={e => { e.preventDefault(); dialog.current.close(); onChange(draft); }}>
+        <div className="modal-header"><strong id="filter-title">{panel}</strong>
+          <button type="button" className="icon-btn" aria-label="Close filters" onClick={() => dialog.current.close()}><X size={18}/></button>
+        </div>
+        <div className="modal-body">
+          <div className="year-fields">
+            {["year_min", "year_max"].map((key, i) => <label className="form-field" key={key}>
+              {i ? "End year" : "Start year"}
+              <select value={draft[key]} onChange={e => {
+                const year = Number(e.target.value);
+                setDraft({...draft, year_min: i ? Math.min(year, draft.year_min) : year,
+                  year_max: i ? year : Math.max(year, draft.year_max)});
+              }}>{years.map(y => <option key={y}>{y}</option>)}</select>
+            </label>)}
+          </div>
+          {panel === "Filters" && Object.entries(fields).map(([key, label]) => options[key]?.length > 0 &&
+            <fieldset key={key}><legend>{label}</legend>
+              <button type="button" className="text-action" onClick={() => select(key, draft[key].length === options[key].length ? [] : options[key])}>
+                {draft[key].length === options[key].length ? "Clear" : "Select all"}
+              </button>
+              <div className="choices">{options[key].map(item => <label key={item}>
+                <input type="checkbox" checked={draft[key].includes(item)}
+                  onChange={e => select(key, e.target.checked ? [...draft[key], item] : draft[key].filter(v => v !== item))}/>
+                {item}
+              </label>)}</div>
+            </fieldset>)}
+        </div>
+        <div className="modal-footer"><button type="button" className="btn" onClick={() => setDraft(panel === "Filters" ? defaults(options) :
+          {...draft, year_min: options.min_year, year_max: options.max_year})}>Reset</button>
+          <button className="btn btn-primary" type="submit">Apply filters</button>
+        </div>
+      </form>
+    </dialog>
+  </div>;
 }

@@ -4,6 +4,7 @@ import { api } from "../api";
 import PlotlyChart from "../components/PlotlyChart";
 
 function ChartPanel({ chartId, title, subtitle, filters, options = {}, controls = null, height = 410 }) {
+  const [error, setError] = useState("");
   const [figure, setFigure] = useState(null);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(null);
@@ -12,13 +13,15 @@ function ChartPanel({ chartId, title, subtitle, filters, options = {}, controls 
 
   useEffect(() => {
     let active = true;
+    setError("");
     setLoading(true);
     api
       .chart(chartId, filters, options)
       .then((res) => {
         if (active) setFigure(res.figure);
       })
-      .catch(() => {
+      .catch((err) => {
+        if (active) setError(err.message);
         if (active) setFigure(null);
       })
       .finally(() => {
@@ -39,6 +42,8 @@ function ChartPanel({ chartId, title, subtitle, filters, options = {}, controls 
         format,
         filename: `${chartId}_chart`,
       });
+    } catch (err) {
+      setError(err.message);
     } finally {
       setExporting(null);
     }
@@ -76,6 +81,7 @@ function ChartPanel({ chartId, title, subtitle, filters, options = {}, controls 
         </div>
       </div>
 
+      {error && <div className="notice notice-error" role="alert">{error}</div>}
       {loading ? (
         <div className="loading-box" style={{ height }}>
           <Loader2 size={16} className="spin" />

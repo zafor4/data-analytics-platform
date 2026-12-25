@@ -15,6 +15,9 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
+    rollupOptions: {
+      output: { manualChunks: { plotly: ["plotly.js-dist-min"] } },
+    },
     chunkSizeWarningLimit: 5000,
   },
 });

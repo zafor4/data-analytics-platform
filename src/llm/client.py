@@ -92,6 +92,8 @@ class LLMClient:
                 raw = self._call_ollama(messages, temp, max_tok, timeout)
             else:
                 raise LLMConfigurationError(f"Unsupported LLM provider: '{self.config.provider}'")
+        except (ValueError, TypeError, AttributeError, IndexError, KeyError) as exc:
+            raise LLMAPIError("Unexpected response from the model provider. Check the API base URL and model.") from exc
         except httpx.TimeoutException as exc:
             elapsed = round(time.perf_counter() - t0, 2)
             raise LLMTimeoutError(

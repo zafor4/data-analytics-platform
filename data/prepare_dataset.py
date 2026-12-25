@@ -14,11 +14,16 @@ Supports two modes:
 from __future__ import annotations
 
 import argparse
+import hashlib
+import sys
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
+
+if __name__ == "__main__" and not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.config import RAW_CSV_PATH, RAW_DATA_DIR
 
@@ -224,7 +229,7 @@ def generate_global_ecommerce_dataset(
     profit = np.round(sales * effective_margin - 0.18 * shipping_cost, 2)
 
     # Inject ~65 realistic business anomalies (flash extreme discounts / bulk B2B orders / pricing errors)
-    anomaly_idx = rng.choice(n_rows, size=65, replace=False)
+    anomaly_idx = rng.choice(n_rows, size=min(n_rows, 65), replace=False)
     for idx in anomaly_idx[:35]:
         raw_discounts[idx] = float(rng.choice([0.65, 0.70, 0.75, 0.80]))
         sales[idx] = round(float(sales[idx] * rng.uniform(1.8, 3.2)), 2)
@@ -278,7 +283,7 @@ def generate_global_ecommerce_dataset(
     )
 
     # 3. Exact duplicate rows (45 rows)
-    dup_rows = df.sample(n=45, random_state=seed)
+    dup_rows = df.sample(n=min(45, len(df)), random_state=seed)
     df = pd.concat([df, dup_rows], ignore_index=True)
 
     return df
@@ -376,7 +381,7 @@ def ensure_raw_dataset(
     force: bool = False,
 ) -> Path:
     """Ensure the raw Global E-Commerce Sales CSV exists at output_path."""
-    RAW_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
     if output_path.exists() and not force and external_csv is None:
         return output_path
 
@@ -386,6 +391,11 @@ def ensure_raw_dataset(
         df = generate_global_ecommerce_dataset(n_rows=n_rows)
 
     df.to_csv(output_path, index=False)
+    # Keep provenance separate from the analytical columns and detect manual CSV replacements.
+    with output_path.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    origin = "sample" if external_csv is None else "import"
+    output_path.with_suffix(".source").write_text(f"{origin} {digest}", encoding="ascii")
     return output_path
 
 

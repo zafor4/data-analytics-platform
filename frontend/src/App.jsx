@@ -1,310 +1,193 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
-  Activity,
-  BarChart2,
-  LayoutGrid,
-  Loader2,
-  MessageSquare,
-  SlidersHorizontal,
+  Activity, BarChart3, ChevronDown, Database, Download, LayoutDashboard, Loader2,
+  MessageSquareText, PanelLeft, Settings2, ShieldCheck, Sparkles, X
 } from "lucide-react";
 import { api } from "./api";
-import GlobalFilterBar from "./components/GlobalFilterBar";
+import GlobalFilterBar, { defaults, restoreFilters } from "./components/GlobalFilterBar";
 import LLMSettingsModal from "./components/LLMSettingsModal";
 import AdvancedLabView from "./views/AdvancedLabView";
 import AssistantView from "./views/AssistantView";
 import ExploreView from "./views/ExploreView";
-import OverviewView from "./views/OverviewView";
+import OverviewView, { QualityView } from "./views/OverviewView";
 
-const NAV_ITEMS = [
-  {
-    id: "overview",
-    label: "Overview",
-    title: "Revenue Overview",
-    meta: "Global Superstore · 2011–2014",
-    icon: LayoutGrid,
-  },
-  {
-    id: "explore",
-    label: "Charts",
-    title: "Visual Exploration",
-    meta: "Interactive breakdown across geography, margin, and product hierarchy",
-    icon: BarChart2,
-    count: "8",
-  },
-  {
-    id: "assistant",
-    label: "Ask Data",
-    title: "Ask Data",
-    meta: "Natural-language queries, auto-charts, and exportable memos",
-    icon: MessageSquare,
-  },
-  {
-    id: "advanced",
-    label: "Monitoring",
-    title: "Anomalies & Multi-Step Agent",
-    meta: "Outlier detection and tool-assisted root-cause investigation",
-    icon: Activity,
-  },
-];
+const pages = {
+  overview: ["Overview", "Sales overview", LayoutDashboard],
+  explore: ["Explore", "Explore charts", BarChart3],
+  assistant: ["Ask data", "Ask your data", MessageSquareText],
+  advanced: ["Monitoring", "Anomaly monitoring", Activity],
+  quality: ["Data quality", "Data quality", ShieldCheck],
+};
 
-function getOrCreateSessionId() {
-  let sid = sessionStorage.getItem("meridian_session_id");
-  if (!sid) {
-    sid = `sess-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
-    sessionStorage.setItem("meridian_session_id", sid);
+function sessionId() {
+  let id = sessionStorage.getItem("meridian_session_id");
+  if (!id) {
+    id = crypto.randomUUID();
+    sessionStorage.setItem("meridian_session_id", id);
   }
-  return sid;
+  return id;
 }
 
-function MeridianMark() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path d="M2.5 12.5V3.5L8 8.5L13.5 3.5V12.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
+function ExportMenu({ data, filters, dataset }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function download(format) {
+    setBusy(true);
+    setError("");
+    try {
+      const k = data.kpis;
+      const money = n => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
+      await api.downloadReport({
+        format, filters, title: "Sales overview",
+        narrativeMarkdown: "### " + dataset + "\n" + k.orders.toLocaleString() +
+          " orders across " + k.countries + " countries generated **" + money(k.total_sales) +
+          "** in revenue and **" + money(k.total_profit) + "** in profit.\n- Profit margin " +
+          k.margin_pct + "%\n- Average discount " + k.avg_discount_pct + "%",
+        resultRows: data.category_summary, includeDefaultChart: true,
+        llmLabel: "Calculated metrics", filename: "sales_overview",
+      });
+    } catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  }
+  return <details className="menu export-menu" onBlur={e => {
+    if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false;
+  }}>
+    <summary className="btn">{busy ? <Loader2 className="spin" size={16}/> : <Download size={16}/>} Export <ChevronDown size={14}/></summary>
+    <div className="menu-body">
+      {["pdf", "docx"].map(format => <button key={format} disabled={busy || !data?.row_count}
+        onClick={() => download(format)}>{format === "pdf" ? "PDF report" : "Word report"}</button>)}
+      {error && <span role="alert">{error}</span>}
+    </div>
+  </details>;
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState(() => sessionStorage.getItem("meridian_tab") || "overview");
-  const [bootstrap, setBootstrap] = useState(null);
-  const [bootError, setBootError] = useState(null);
-  const [filters, setFilters] = useState(null);
-  const [overviewData, setOverviewData] = useState(null);
-  const [llmModalOpen, setLlmModalOpen] = useState(false);
-
-  const [llmConfig, setLlmConfig] = useState(() => {
-    try {
-      const saved = sessionStorage.getItem("meridian_llm_config");
-      if (saved) return JSON.parse(saved);
-    } catch {
-      // Ignore storage error
-    }
-    return {
-      provider: "openai",
-      model: "gpt-4o-mini",
-      base_url: "https://api.openai.com/v1",
-      api_key: "",
-      timeout_seconds: 45,
-    };
+  const [tab, setTab] = useState(() => {
+    const saved = sessionStorage.getItem("meridian_tab");
+    return Object.hasOwn(pages, saved) ? saved : "overview";
   });
-
-  const sessionId = useMemo(() => getOrCreateSessionId(), []);
-  const [assistantHistory, setAssistantHistory] = useState([]);
-  const [memoryTurns, setMemoryTurns] = useState(0);
+  const [bootstrap, setBootstrap] = useState(null);
+  const [filters, setFilters] = useState(null);
+  const [overview, setOverview] = useState(null);
+  const [error, setError] = useState("");
+  const [settings, setSettings] = useState(false);
+  const [llm, setLlm] = useState(null);
+  const [history, setHistory] = useState([]);
+  const [turns, setTurns] = useState(0);
+  const [sid] = useState(sessionId);
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
-    sessionStorage.setItem("meridian_tab", activeTab);
-  }, [activeTab]);
-
-  useEffect(() => {
-    api
-      .bootstrap()
-      .then((data) => {
-        setBootstrap(data);
-        const opts = data.filter_options;
-        const defaultFilters = {
-          year_min: opts.min_year,
-          year_max: opts.max_year,
-          markets: [...(opts.markets || [])],
-          regions: [...opts.regions],
-          categories: [...opts.categories],
-          segments: [...opts.segments],
-          ship_modes: [...opts.ship_modes],
-        };
-        try {
-          const savedFlt = sessionStorage.getItem("meridian_filters");
-          setFilters(savedFlt ? JSON.parse(savedFlt) : defaultFilters);
-        } catch {
-          setFilters(defaultFilters);
-        }
-        if (data.default_llm?.is_configured && !llmConfig.api_key) {
-          setLlmConfig((prev) => ({
-            ...prev,
-            provider: data.default_llm.provider,
-            model: data.default_llm.model,
-            base_url: data.default_llm.base_url,
-          }));
-        }
-      })
-      .catch((err) => setBootError(err.message));
+    let active = true;
+    sessionStorage.removeItem("meridian_llm_config");
+    api.bootstrap().then(data => {
+      if (!active) return;
+      setBootstrap(data);
+      setFilters(restoreFilters(data.filter_options));
+      setLlm({ ...data.default_llm, api_key: "", timeout_seconds: 45 });
+    }).catch(e => { if (active) setError(e.message); });
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
     if (!filters) return;
+    let active = true;
     sessionStorage.setItem("meridian_filters", JSON.stringify(filters));
-    api
-      .overview(filters)
-      .then(setOverviewData)
-      .catch(() => {});
+    setError("");
+    api.overview(filters).then(data => {
+      if (active) setOverview(data);
+    }).catch(e => { if (active) setError(e.message); });
+    return () => { active = false; };
   }, [filters]);
 
-  const handleSaveLlm = (nextCfg) => {
-    setLlmConfig(nextCfg);
-    sessionStorage.setItem("meridian_llm_config", JSON.stringify(nextCfg));
-  };
-
-  const handleResetFilters = () => {
-    if (!bootstrap) return;
-    const opts = bootstrap.filter_options;
-    setFilters({
-      year_min: opts.min_year,
-      year_max: opts.max_year,
-      markets: [...(opts.markets || [])],
-      regions: [...opts.regions],
-      categories: [...opts.categories],
-      segments: [...opts.segments],
-      ship_modes: [...opts.ship_modes],
-    });
-  };
-
-  const activeNav = NAV_ITEMS.find((n) => n.id === activeTab) || NAV_ITEMS[0];
-  const aiReady =
-    llmConfig.provider === "ollama" ||
-    Boolean(llmConfig.api_key) ||
-    Boolean(bootstrap?.default_llm?.is_configured);
-
-  if (bootError) {
-    return (
-      <div style={{ padding: 40, maxWidth: 560, margin: "40px auto" }}>
-        <div className="notice notice-error">
-          <span>Unable to reach local analytics server: {bootError}</span>
-        </div>
-      </div>
-    );
+  function navigate(key) {
+    sessionStorage.setItem("meridian_tab", key);
+    setTab(key);
+    setMobileOpen(false);
+    window.scrollTo(0, 0);
+  }
+  function updateFilters(next) {
+    setOverview(null);
+    setFilters(next);
   }
 
-  if (!bootstrap || !filters) {
-    return (
-      <div className="loading-box" style={{ height: "100vh" }}>
-        <Loader2 size={18} className="spin" />
-        <span>Loading dataset...</span>
+  if (!bootstrap || !llm) return <div className="loading-box">{error ?
+    <><span role="alert">{error}</span><button className="btn" onClick={() => location.reload()}>Retry</button></> :
+    <><Loader2 size={20} className="spin"/> Loading workspace…</>}</div>;
+
+  const options = bootstrap.filter_options;
+  const openSettings = () => { setMobileOpen(false); setSettings(true); };
+  const [label, title] = pages[tab];
+  const shared = { filters, llmConfig: llm, sessionId: sid, onOpenLlmModal: openSettings };
+  const reset = () => updateFilters(defaults(options));
+  return <div className={"app-shell" + (collapsed ? " collapsed" : "") + (mobileOpen ? " mobile-open" : "")}
+      onKeyDown={e => { if (e.key === "Escape") {
+        setMobileOpen(false);
+        document.querySelectorAll("details.menu[open]").forEach(el => el.open = false);
+      } }}>
+    {mobileOpen && <button className="scrim" aria-label="Close navigation" onClick={() => setMobileOpen(false)}/>}
+    <aside className="nav-rail">
+      <div className="brand">
+        <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
+          <rect width="34" height="34" rx="10" fill="#6054E7"/>
+          <path d="M6 23 12 10h4l-6 13zm7 0 6-13h4l-6 13zm7 0 5-11 3 11z" fill="white"/>
+        </svg>
+        <strong>Meridian</strong>
+        <button className="icon-btn mobile-close" onClick={() => setMobileOpen(false)} aria-label="Close menu"><X size={18}/></button>
       </div>
-    );
-  }
-
-  return (
-    <div className="app-shell">
-      <aside className="nav-rail">
-        <div className="brand">
-          <div className="brand-mark">
-            <MeridianMark />
-          </div>
-          <div>
-            <div className="brand-title">Meridian</div>
-            <div className="brand-sub">Commerce Analytics</div>
-          </div>
-        </div>
-
+      <nav aria-label="Workspace">
         <div className="nav-group-title">Workspace</div>
-        <nav className="nav-list">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={`nav-item ${activeTab === item.id ? "active" : ""}`}
-                onClick={() => setActiveTab(item.id)}
-              >
-                <Icon size={15} strokeWidth={1.9} />
-                <span>{item.label}</span>
-                {item.count && <span className="nav-count">{item.count}</span>}
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="rail-footer">
-          <div className="source-meta">
-            <strong>Global Superstore</strong>
-            <span className="mono">{bootstrap.total_rows.toLocaleString()}</span> rows ·{" "}
-            <span className="mono">{bootstrap.total_columns}</span> cols
-            <br />
-            DuckDB in-memory · <span className="mono">{bootstrap.memory_mb} MB</span>
-          </div>
-
-          <button type="button" className="nav-item" onClick={() => setLlmModalOpen(true)}>
-            <SlidersHorizontal size={14} />
-            <span>Model settings</span>
+        {Object.entries(pages).map(([key, [name, , Icon]]) => <React.Fragment key={key}>
+          {key === "quality" && <div className="nav-group-title">Manage</div>}
+          <button className="nav-item" aria-current={tab === key ? "page" : undefined} onClick={() => navigate(key)} title={name}>
+            <Icon size={18}/><span>{name}</span>{key === "assistant" && <Sparkles className="ai-star" size={14}/>}
           </button>
-        </div>
-      </aside>
-
-      <div className="main-area">
-        <header className="topbar">
-          <div className="topbar-title-row">
-            <h1>{activeNav.title}</h1>
-            <span className="topbar-meta">{activeNav.meta}</span>
-          </div>
-
-          <div className="topbar-right">
-            <span className="slice-readout">
-              <strong>{(overviewData?.row_count ?? bootstrap.total_rows).toLocaleString()}</strong> of{" "}
-              {bootstrap.total_rows.toLocaleString()} orders
-              {overviewData?.elapsed_ms !== undefined ? ` · ${overviewData.elapsed_ms} ms` : ""}
-            </span>
-
-            <button type="button" className="model-trigger" onClick={() => setLlmModalOpen(true)}>
-              <span className={`dot ${aiReady ? "dot-live" : "dot-off"}`} />
-              <span className="mono" style={{ fontSize: 12 }}>
-                {aiReady ? llmConfig.model : "Connect model"}
-              </span>
-            </button>
-          </div>
-        </header>
-
-        <GlobalFilterBar
-          options={bootstrap.filter_options}
-          filters={filters}
-          onChange={setFilters}
-          onReset={handleResetFilters}
-        />
-
-        <main className="workspace">
-          {activeTab === "overview" && (
-            <OverviewView
-              bootstrap={bootstrap}
-              filters={filters}
-              overviewData={overviewData}
-              llmConfig={llmConfig}
-              onOpenLlmModal={() => setLlmModalOpen(true)}
-            />
-          )}
-
-          {activeTab === "explore" && (
-            <ExploreView filters={filters} filterOptions={bootstrap.filter_options} />
-          )}
-
-          {activeTab === "assistant" && (
-            <AssistantView
-              filters={filters}
-              llmConfig={llmConfig}
-              sessionId={sessionId}
-              history={assistantHistory}
-              setHistory={setAssistantHistory}
-              memoryTurns={memoryTurns}
-              setMemoryTurns={setMemoryTurns}
-              onOpenLlmModal={() => setLlmModalOpen(true)}
-            />
-          )}
-
-          {activeTab === "advanced" && (
-            <AdvancedLabView
-              filters={filters}
-              llmConfig={llmConfig}
-              sessionId={sessionId}
-              onOpenLlmModal={() => setLlmModalOpen(true)}
-            />
-          )}
-        </main>
+        </React.Fragment>)}
+        <button className="nav-item" title="Model settings" onClick={openSettings}><Settings2 size={18}/><span>Model settings</span></button>
+      </nav>
+      <div className="rail-footer">
+        <button className="dataset" title="View data quality" onClick={() => navigate("quality")}>
+          <Database size={17}/><span>{bootstrap.dataset_name}</span>
+          <small>{bootstrap.total_rows.toLocaleString()} rows · {bootstrap.total_columns} fields</small>
+        </button>
+        <button className="model-status" onClick={openSettings} title="Configure model">
+          <i className={llm.is_configured ? "ready" : ""}/><span>{llm.is_configured ? llm.model : "Connect AI model"}</span>
+        </button>
       </div>
-
-      <LLMSettingsModal
-        open={llmModalOpen}
-        llmConfig={llmConfig}
-        onSave={handleSaveLlm}
-        onClose={() => setLlmModalOpen(false)}
-      />
+    </aside>
+    <div className="main-area">
+      <header className="topbar">
+        <div className="crumb">
+          <button className="icon-btn" aria-label="Toggle navigation" onClick={() => {
+            if (window.matchMedia("(max-width: 800px)").matches) setMobileOpen(!mobileOpen);
+            else setCollapsed(!collapsed);
+          }}><PanelLeft size={18}/></button>
+          <span>Workspace</span><b>/</b>{label}
+        </div>
+        <div className="topbar-right">
+          {tab === "overview" && <ExportMenu data={overview} filters={filters} dataset={bootstrap.dataset_name}/>}
+          {tab !== "assistant" && <button className="btn btn-primary" onClick={() => navigate("assistant")}><Sparkles size={15}/> Ask AI</button>}
+        </div>
+      </header>
+      <main className="workspace">
+        <div className="page-heading">
+          <h1>{title}</h1>
+          {tab !== "quality" && <GlobalFilterBar filters={filters} options={options} onChange={updateFilters} onReset={reset}/>}
+        </div>
+        {error && <div role="alert" className="notice notice-error">{error}<button className="btn" onClick={() => updateFilters({...filters})}>Retry</button></div>}
+        {tab === "quality" ? <QualityView bootstrap={bootstrap}/> :
+          !overview ? !error && <div className="loading-box"><Loader2 size={18} className="spin"/> Updating data…</div> :
+          !overview.row_count ? <div className="empty panel"><h2>No matching sales</h2><p>Try a wider date range or clear your filters.</p><button className="btn btn-primary" onClick={reset}>Reset filters</button></div> :
+          <>
+            {tab === "overview" && <OverviewView {...shared} overviewData={overview} />}
+            {tab === "explore" && <ExploreView filters={filters} filterOptions={options}/>}
+            {tab === "assistant" && <AssistantView {...shared} history={history} setHistory={setHistory}
+              memoryTurns={turns} setMemoryTurns={setTurns} />}
+            {tab === "advanced" && <AdvancedLabView {...shared}/>}
+          </>}
+      </main>
     </div>
-  );
+    {settings && <LLMSettingsModal open llmConfig={llm} onSave={setLlm} onClose={() => setSettings(false)} defaults={bootstrap.default_llm}/>}
+  </div>;
 }

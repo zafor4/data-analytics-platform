@@ -247,7 +247,11 @@ class ReActAnalyticsAgent:
             parsed_final = _parse_react_response(final_resp.content)
             ans = parsed_final.get("final_answer") or final_resp.content
         except LLMError as exc:
-            ans = f"Agent reached max steps ({self.max_steps}) and final synthesis failed: {exc}"
+            return ReActRunResult(
+                question=question, success=False, steps=steps, result_df=latest_df,
+                error_message=str(exc), total_elapsed_s=round(time.perf_counter() - t_start, 2),
+                final_answer=f"Agent reached max steps ({self.max_steps}) and final synthesis failed: {exc}",
+            )
 
         return ReActRunResult(
             question=question,

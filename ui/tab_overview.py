@@ -7,7 +7,7 @@ from typing import Any, Dict
 import pandas as pd
 import streamlit as st
 
-from src.config import DATASET_NAME, LLMConfig
+from src.config import LLMConfig
 from src.data.loader import DataBackend
 from src.data.query_engine import QueryEngine
 from src.llm.client import LLMClient, LLMError
@@ -36,7 +36,7 @@ def render_overview_tab(
     avg_discount = float(df["discount"].mean() * 100.0)
 
     k1, k2, k3, k4, k5 = st.columns(5)
-    k1.metric("Orders", f"{len(df):,}")
+    k1.metric("Orders", f"{df['order_id'].nunique():,}")
     k2.metric("Total Revenue", f"${total_sales:,.0f}")
     k3.metric("Total Profit", f"${total_profit:,.0f}")
     k4.metric("Overall Margin", f"{margin_pct:.2f}%")
@@ -132,7 +132,7 @@ def render_overview_tab(
 
             # One-click PDF / Word export of Preset Insight (Task C4)
             dataset_meta = {
-                "Dataset": DATASET_NAME,
+                "Dataset": backend.schema.dataset_name,
                 "Active Rows": f"{len(df):,} / {len(backend.df):,}",
                 "Columns": backend.schema.column_count,
                 "LLM Model": f"{llm_config.provider} / {llm_config.model}",
