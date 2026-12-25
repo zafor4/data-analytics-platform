@@ -1,3 +1,4 @@
+import useWorkspaceState from "../useWorkspaceState";
 import React, { useEffect, useState } from "react";
 import { CornerDownLeft, Download, FileText, Loader2, RotateCcw } from "lucide-react";
 import { api } from "../api";
@@ -21,8 +22,8 @@ export default function AssistantView({
   setMemoryTurns,
   onOpenLlmModal,
 }) {
-  const [mode, setMode] = useState("pipeline");
-  const [question, setQuestion] = useState("");
+  const [mode, setMode] = useWorkspaceState("mode", "pipeline");
+  const [question, setQuestion] = useWorkspaceState("question", "");
   const [running, setRunning] = useState(false);
   const [elapsedSec, setElapsedSec] = useState("0.0");
   const [error, setError] = useState(null);

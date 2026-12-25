@@ -52,7 +52,7 @@ class ConversationMemory:
             msgs.append({"role": "user", "content": turn.question})
             assistant_ctx = (
                 f"Executed code:\n```python\n{turn.generated_code}\n```\n"
-                f"Result summary: {turn.result_summary}"
+                f"Result summary: {turn.result_summary}\nPrior answer: {turn.answer_markdown[:600]}"
             )
             msgs.append({"role": "assistant", "content": assistant_ctx})
         return msgs

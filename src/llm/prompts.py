@@ -52,6 +52,8 @@ def identify_referenced_columns(
 
     # 2. Synonym dictionary matches (longest phrases first)
     for phrase, target_col in sorted(mapping.items(), key=lambda kv: len(kv[0]), reverse=True):
+        if phrase in {"market", "markets"} and "market" in valid_cols:
+            target_col = "market"
         if target_col in valid_cols and re.search(rf"\b{re.escape(phrase.lower())}\b", q_lower):
             if target_col not in found:
                 found.append(target_col)
@@ -68,7 +70,7 @@ executable pandas code operating on an already-loaded DataFrame named `df`.
 === DATASET SCHEMA ===
 {schema.to_llm_prompt_block()}
 
-=== {format_synonym_table()} ===
+=== {format_synonym_table({**SYNONYM_MAPPING, "market": "market", "markets": "market"} if "market" in schema.column_names() else None)} ===
 
 === STRICT CODE GENERATION RULES ===
 1. Write ONLY executable Python code inside a single ```python ... ``` fenced block. No prose outside the fence.
@@ -79,7 +81,8 @@ executable pandas code operating on an already-loaded DataFrame named `df`.
    - For comparisons/rankings: sort descending and limit appropriately (e.g., `.head(10)` unless user asks for all).
    - For time trends: group by `order_year` or `order_month` sorted chronologically ascending.
    - Use `observed=False` or `observed=True` cleanly when grouping categorical columns (`observed=True` preferred).
-6. Never mutate `df` in place without copying if adding temporary columns.
+6. Count unique order_id for orders. Use bracket column access. Use only pandas and numpy analytical methods. Do not call arbitrary functions or use loops.
+   Never mutate `df` in place without copying if adding temporary columns.
 7. If the user asks a follow-up question referencing a previous answer, use the conversation history to resolve entities, filters, or breakdowns accurately.
 """
 

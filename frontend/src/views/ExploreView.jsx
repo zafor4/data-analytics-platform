@@ -1,3 +1,4 @@
+import useWorkspaceState from "../useWorkspaceState";
 import React, { useEffect, useState } from "react";
 import { Download, Loader2 } from "lucide-react";
 import { api } from "../api";
@@ -50,7 +51,7 @@ function ChartPanel({ chartId, title, subtitle, filters, options = {}, controls 
   };
 
   return (
-    <section className="panel">
+    <section className="panel" data-chart={chartId}>
       <div className="panel-header">
         <div>
           <h2 className="panel-title">{title}</h2>
@@ -95,13 +96,13 @@ function ChartPanel({ chartId, title, subtitle, filters, options = {}, controls 
 }
 
 export default function ExploreView({ filters, filterOptions }) {
-  const [geoMetric, setGeoMetric] = useState("sales");
-  const [hmMode, setHmMode] = useState("correlation");
-  const [distMetric, setDistMetric] = useState("profit_margin_pct");
-  const [distKind, setDistKind] = useState("violin");
-  const [flowMode, setFlowMode] = useState("sunburst");
-  const [drillCat, setDrillCat] = useState("All Categories");
-  const [barMode, setBarMode] = useState("group");
+  const [geoMetric, setGeoMetric] = useWorkspaceState("geoMetric", "sales");
+  const [hmMode, setHmMode] = useWorkspaceState("hmMode", "correlation");
+  const [distMetric, setDistMetric] = useWorkspaceState("distMetric", "profit_margin_pct");
+  const [distKind, setDistKind] = useWorkspaceState("distKind", "violin");
+  const [flowMode, setFlowMode] = useWorkspaceState("flowMode", "sunburst");
+  const [drillCat, setDrillCat] = useWorkspaceState("drillCat", "All Categories");
+  const [barMode, setBarMode] = useWorkspaceState("barMode", "group");
 
   const categoryChoices = ["All Categories", ...(filterOptions?.categories || [])];
 
@@ -176,7 +177,7 @@ export default function ExploreView({ filters, filterOptions }) {
         <ChartPanel
           chartId="distribution"
           title="Distribution by product category"
-          subtitle="Spread and quartiles across order lines"
+          subtitle="Central 98% of order lines, grouped by category"
           filters={filters}
           options={{ metric: distMetric, plot_kind: distKind }}
           controls={
@@ -210,7 +211,7 @@ export default function ExploreView({ filters, filterOptions }) {
         <ChartPanel
           chartId="regression"
           title="Discount impact on profit margin"
-          subtitle="Linear trend (OLS) with 95% confidence interval"
+          subtitle="OLS with a 95% confidence interval on up to 2,500 sampled lines"
           filters={filters}
         />
       </div>

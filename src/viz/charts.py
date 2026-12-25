@@ -65,7 +65,7 @@ def build_dual_axis_time_series(df: pd.DataFrame) -> go.Figure:
         secondary_y=True,
     )
     fig = apply_consistent_theme(fig, "Monthly Revenue & Profit Margin")
-    fig.update_xaxes(title_text="Month")
+    fig.update_xaxes(title_text="Month", type="category", nticks=8)
     fig.update_yaxes(title_text="Sales (USD)", secondary_y=False, showgrid=True, gridcolor="#F1F1EE")
     fig.update_yaxes(title_text="Profit Margin (%)", secondary_y=True, showgrid=False)
     return fig
@@ -144,7 +144,7 @@ def build_correlation_or_pivot_heatmap(df: pd.DataFrame, mode: str = "correlatio
         zmax=1,
         color_continuous_scale="RdBu",
         aspect="auto",
-        labels=dict(color="Pearson r"),
+        labels=dict(x="Metric", y="Metric", color="Pearson r"),
     )
     return apply_consistent_theme(fig, "Financial & Operational Feature Correlation Matrix")
 

@@ -35,7 +35,7 @@ from src.data.overview import summarize
 from src.data.query_engine import QueryEngine
 from src.llm.client import LLMClient, LLMError
 from src.llm.insights import generate_preset_insight
-from src.llm.memory import ConversationMemory
+from src.llm.memory import ConversationMemory, ConversationTurn
 from src.llm.pipeline import NLQueryPipeline
 from src.viz.auto_chart import render_ai_chart
 from src.viz.charts import (
@@ -104,6 +104,7 @@ def _build_llm_config_from_payload(llm_payload: Optional[Dict[str, Any]]) -> LLM
 def create_app(backend: Optional[DataBackend] = None) -> Flask:
     """Application factory creating the configured Flask server with in-memory DuckDB backend."""
     app = Flask(__name__, static_folder=str(FRONTEND_DIST), static_url_path="")
+    app.json.sort_keys = False
     app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024
 
     @app.errorhandler(BadRequest)
@@ -420,7 +421,10 @@ def create_app(backend: Optional[DataBackend] = None) -> Flask:
         if mode == "react":
             max_steps = max(1, min(8, int(payload.get("max_steps", 5))))
             agent = ReActAnalyticsAgent(llm_client=client, schema=data_backend.schema, max_steps=max_steps)
-            res = agent.run(question, df)
+            context = memory.to_formatting_context()
+            res = agent.run(f"Previous exchanges:\n{context}\nCurrent question: {question}" if len(memory) else question, df)
+            if res.success:
+                memory.add_turn(ConversationTurn(question, "", res.final_answer[:450], res.final_answer, res.chart_caption))
             cols, rows = _df_to_safe_records(res.result_df, max_rows=100)
             spec = (
                 render_ai_chart(
@@ -518,6 +522,15 @@ def create_app(backend: Optional[DataBackend] = None) -> Flask:
         mem.reset()
         return jsonify({"ok": True, "memory_turns": 0, "memory_max_turns": mem.max_turns})
 
+    def anomaly_range(payload):
+        try:
+            offset, count = int(payload.get("offset", 0)), int(payload.get("top_n", 5))
+        except (ValueError, TypeError):
+            raise BadRequest("Invalid anomaly range.")
+        if offset < 0 or not 1 <= count <= 10:
+            raise BadRequest("Choose one to ten flagged lines.")
+        return offset, count
+
     @app.post("/api/anomalies/detect")
     def api_anomalies_detect() -> Response:
         payload = request.get_json(silent=True) or {}
@@ -570,7 +583,10 @@ def create_app(backend: Optional[DataBackend] = None) -> Flask:
             ]
             if c in det.anomalies_df.columns
         ]
-        cols, rows = _df_to_safe_records(det.anomalies_df[keep_cols], max_rows=80)
+        offset, count = anomaly_range(payload)
+        page = det.anomalies_df.iloc[offset:offset + count][keep_cols].copy()
+        page.insert(0, "rank", range(offset + 1, offset + len(page) + 1))
+        cols, rows = _df_to_safe_records(page, max_rows=count)
         return jsonify(
             {
                 "method": det.method,
@@ -597,14 +613,14 @@ def create_app(backend: Optional[DataBackend] = None) -> Flask:
             raise BadRequest("Unknown anomaly method.")
         contamination = float(payload.get("contamination", 0.02))
         z_threshold = float(payload.get("z_threshold", 3.0))
-        top_n = int(payload.get("top_n", 5))
+        offset, top_n = anomaly_range(payload)
 
         det = detect_anomalies(df, method=method, contamination=contamination, z_threshold=z_threshold)
         cfg = _build_llm_config_from_payload(payload.get("llm"))
         client = LLMClient(cfg)
         try:
-            narrative, elapsed_s = explain_anomalies_with_llm(det, client, top_n=top_n)
-        except LLMError as exc:
+            narrative, elapsed_s = explain_anomalies_with_llm(det, client, top_n=top_n, offset=offset)
+        except (LLMError, ValueError) as exc:
             return jsonify({"error": str(exc)}), 400
 
         return jsonify({"markdown_narrative": narrative, "elapsed_seconds": elapsed_s, "model": cfg.model})
@@ -642,6 +658,8 @@ def create_app(backend: Optional[DataBackend] = None) -> Flask:
         res_rows = payload.get("result_rows") or []
         res_df = pd.DataFrame(res_rows) if res_rows else None
 
+        if not chart_figs and not df.empty and question:
+            chart_figs.append(("Filtered sales and margin for context", build_dual_axis_time_series(df)))
         if fmt == "pdf":
             blob = export_report_pdf(
                 title=title,

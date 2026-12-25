@@ -258,8 +258,7 @@ def clean_ecommerce_dataframe(raw_df: pd.DataFrame) -> Tuple[pd.DataFrame, List[
     )
     steps.append(
         f"Missing value handling: resolved {missing_handled:,} missing cells "
-        "(imputed postal_code with 'Not Provided', mode for customer_segment, 0.0 for discount, "
-        "median for shipping_cost) and computed profit_margin_pct."
+        "using field-specific defaults where needed and computed profit_margin_pct."
     )
 
     # Step 5: IQR outlier flagging (preserves business anomalies while tagging them)

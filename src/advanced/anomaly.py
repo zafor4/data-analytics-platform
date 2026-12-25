@@ -169,6 +169,7 @@ def explain_anomalies_with_llm(
     detection: AnomalyDetectionResult,
     llm_client: LLMClient,
     top_n: int = 6,
+    offset: int = 0,
 ) -> tuple[str, float]:
     """Generate a business-language Markdown narrative explaining top flagged anomalies."""
     if detection.anomalies_df.empty:
@@ -193,7 +194,10 @@ def explain_anomalies_with_llm(
         ]
         if c in detection.anomalies_df.columns
     ]
-    top_df = detection.anomalies_df.head(top_n)[cols].copy()
+    top_df = detection.anomalies_df.iloc[offset:offset + top_n][cols].copy()
+    if top_df.empty:
+        raise ValueError("No flagged lines in that range.")
+    top_df.insert(0, "rank", range(offset + 1, offset + len(top_df) + 1))
     if "order_date" in top_df.columns and pd.api.types.is_datetime64_any_dtype(top_df["order_date"]):
         top_df["order_date"] = top_df["order_date"].dt.strftime("%Y-%m-%d")
 
@@ -212,7 +216,7 @@ def explain_anomalies_with_llm(
     system_msg = (
         "You are a senior retail finance & risk analyst explaining ML-flagged transaction "
         "anomalies to business stakeholders. Write clear, structured Markdown. For EACH "
-        "flagged order in the table, explain: (1) what makes it anomalous compared to its "
+        "flagged line in the table, give its rank and order ID and explain: (1) what makes it anomalous compared to its "
         "category baseline, (2) likely operational/pricing root cause, and (3) concrete "
         "remediation action. Finish with a concise Risk & Guardrail Summary."
     )
@@ -220,10 +224,12 @@ def explain_anomalies_with_llm(
         f"Detection Method: {detection.method} | Total Rows Scanned: {detection.total_rows:,} | "
         f"Flagged Anomalies: {detection.anomaly_count:,} ({detection.anomaly_pct}%)\n\n"
         f"### Category Baselines\n{_df_to_markdown_safe(baseline_df)}\n\n"
-        f"### Top {len(top_df)} Flagged Anomalies\n{_df_to_markdown_safe(top_df)}"
+        f"### Flagged lines {offset + 1} to {offset + len(top_df)}\n{_df_to_markdown_safe(top_df)}"
     )
     resp = llm_client.chat(
         [{"role": "system", "content": system_msg}, {"role": "user", "content": user_msg}],
         temperature=0.2,
     )
+    if resp.truncated:
+        raise LLMError("The explanation was truncated. Try fewer lines per page.")
     return resp.content, resp.elapsed_seconds

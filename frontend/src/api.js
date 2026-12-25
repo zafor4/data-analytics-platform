@@ -98,7 +98,7 @@ export const api = {
       body: JSON.stringify({ session_id: sessionId }),
     }),
 
-  detectAnomalies: ({ filters, method, contamination, zThreshold }) =>
+  detectAnomalies: ({ filters, method, contamination, zThreshold, topN, offset }) =>
     requestJson("/api/anomalies/detect", {
       method: "POST",
       body: JSON.stringify({
@@ -106,10 +106,12 @@ export const api = {
         method,
         contamination,
         z_threshold: zThreshold,
+        offset,
+        top_n: topN,
       }),
     }),
 
-  explainAnomalies: ({ filters, method, contamination, zThreshold, topN, llm }) =>
+  explainAnomalies: ({ filters, method, contamination, zThreshold, topN, offset, llm }) =>
     requestJson("/api/anomalies/explain", {
       method: "POST",
       body: JSON.stringify({
@@ -117,6 +119,7 @@ export const api = {
         method,
         contamination,
         z_threshold: zThreshold,
+        offset,
         top_n: topN,
         llm,
       }),

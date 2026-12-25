@@ -1,0 +1,16 @@
+{
+  "rows": 51290,
+  "columns": 22,
+  "source": "import 6cac29c92e39622865bb5ccaff7d87fe8c7b601f34f35e4e548c630e9739dcfc",
+  "iterations": 20,
+  "csv_kb": 6863.494140625,
+  "parquet_kb": 1382.9365234375,
+  "csv_ms": 58.279625000068336,
+  "parquet_ms": 10.841208000329061,
+  "raw_mb": 35.62290096282959,
+  "clean_mb": 11.853961944580078,
+  "arrow_mb": 6.367240905761719,
+  "duck_avg": 9.466,
+  "duck_max": 20.01,
+  "pandas_avg": 3.458006200003183
+}

@@ -18,13 +18,22 @@ export default function PlotlyChart({ figure, height = 430 }) {
       height,
     };
 
+    // Exploration panels already supply a heading. Reserve the plot header
+    // for the legend so it can wrap without covering the title.
+    if (el.closest("[data-chart]")) {
+      layout.title = null;
+      layout.margin = { ...layout.margin, t: 22 };
+      layout.legend = { ...layout.legend, x: 0, xanchor: "left" };
+    }
     const config = {
       responsive: true,
       displaylogo: false,
       modeBarButtonsToRemove: ["lasso2d", "select2d"],
     };
 
+    let active = true;
     Plotly.react(el, figure.data || [], layout, config).then(() => {
+      if (!active) return;
       if (figure.frames && figure.frames.length > 0) {
         Plotly.addFrames(el, figure.frames);
       }
@@ -38,17 +47,13 @@ export default function PlotlyChart({ figure, height = 430 }) {
     observer.observe(el);
 
     return () => {
+      active = false;
       observer.disconnect();
+      Plotly.purge(el);
     };
   }, [figure, height]);
 
-  useEffect(() => {
-    return () => {
-      if (containerRef.current) {
-        Plotly.purge(containerRef.current);
-      }
-    };
-  }, []);
+
 
   if (!figure) {
     return (

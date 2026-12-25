@@ -1,3 +1,4 @@
+import useWorkspaceState from "../useWorkspaceState";
 import React, { useEffect, useState } from "react";
 import { CornerDownLeft, Download, FileText, Loader2 } from "lucide-react";
 import { api } from "../api";
@@ -11,38 +12,43 @@ const AGENT_STARTERS = [
 ];
 
 export default function AdvancedLabView({ filters, llmConfig, sessionId, onOpenLlmModal }) {
-  const [section, setSection] = useState("anomalies");
+  const [section, setSection] = useWorkspaceState("section", "anomalies");
 
   // Anomaly Detection state
-  const [method, setMethod] = useState("isolation_forest");
-  const [contamination, setContamination] = useState(0.02);
-  const [zThreshold, setZThreshold] = useState(3.0);
-  const [topN, setTopN] = useState(5);
+  const [method, setMethod] = useWorkspaceState("method", "isolation_forest");
+  const [contamination, setContamination] = useWorkspaceState("contamination", 0.02);
+  const [zThreshold, setZThreshold] = useWorkspaceState("zThreshold", 3.0);
+  const [topN, setTopN] = useWorkspaceState("topN", 5);
   const [anomData, setAnomData] = useState(null);
   const [anomLoading, setAnomLoading] = useState(true);
   const [explaining, setExplaining] = useState(false);
   const [explainElapsed, setExplainElapsed] = useState("0.0");
-  const [explanation, setExplanation] = useState(null);
+  const [explanation, setExplanation] = useWorkspaceState("explanation", null);
   const [anomError, setAnomError] = useState(null);
 
   // Multi-Step Agent state
-  const [agentQuestion, setAgentQuestion] = useState("");
-  const [maxSteps, setMaxSteps] = useState(5);
+  const [agentQuestion, setAgentQuestion] = useWorkspaceState("agentQuestion", "");
+  const [maxSteps, setMaxSteps] = useWorkspaceState("maxSteps", 5);
   const [agentRunning, setAgentRunning] = useState(false);
   const [agentElapsed, setAgentElapsed] = useState("0.0");
-  const [agentResult, setAgentResult] = useState(null);
+  const [savedAgent, setAgentResult] = useWorkspaceState("agentResult", null);
   const [agentError, setAgentError] = useState(null);
 
   const filtersKey = JSON.stringify(filters);
+  const agentResult = savedAgent?.filtersKey === filtersKey ? savedAgent : null;
+  const scope = JSON.stringify([filters, method, contamination, zThreshold, topN]);
+  const [cursor, setCursor] = useWorkspaceState("anomalyCursor", null);
+  const offset = cursor?.scope === scope ? cursor.offset : 0;
+  const count = anomData?.anomaly_count ?? 0;
+  const move = value => setCursor({scope, offset: value});
 
   useEffect(() => {
     let active = true;
-    setExplanation(null);
     setAnomData(null);
     setAnomLoading(true);
     setAnomError(null);
     api
-      .detectAnomalies({ filters, method, contamination, zThreshold })
+      .detectAnomalies({ filters, method, contamination, zThreshold, offset, topN })
       .then((res) => {
         if (active) setAnomData(res);
       })
@@ -55,7 +61,7 @@ export default function AdvancedLabView({ filters, llmConfig, sessionId, onOpenL
     return () => {
       active = false;
     };
-  }, [filtersKey, method, contamination, zThreshold]);
+  }, [filtersKey, method, contamination, zThreshold, offset, topN]);
 
   useEffect(() => {
     if (!explaining) return;
@@ -82,10 +88,10 @@ export default function AdvancedLabView({ filters, llmConfig, sessionId, onOpenL
         method,
         contamination,
         zThreshold,
-        topN,
+        topN, offset,
         llm: llmConfig,
       });
-      setExplanation({...res, method, contamination, zThreshold, topN, provider: llmConfig.provider});
+      setExplanation({...res, offset, scope, provider: llmConfig.provider});
     } catch (err) {
       setAnomError(err.message);
     } finally {
@@ -124,7 +130,7 @@ export default function AdvancedLabView({ filters, llmConfig, sessionId, onOpenL
         llm: llmConfig,
         maxSteps,
       });
-      setAgentResult(res);
+      setAgentResult({...res, filtersKey});
     } catch (err) {
       setAgentError(err.message);
     } finally {
@@ -164,7 +170,7 @@ export default function AdvancedLabView({ filters, llmConfig, sessionId, onOpenL
           {anomData && (
             <div className="metric-strip cols-4">
               <div className="metric-cell">
-                <span className="metric-label">Orders scanned</span>
+                <span className="metric-label">Order lines scanned</span>
                 <span className="metric-value">{anomData.total_rows.toLocaleString()}</span>
               </div>
               <div className="metric-cell">
@@ -229,10 +235,10 @@ export default function AdvancedLabView({ filters, llmConfig, sessionId, onOpenL
                 />
               </div>
               <div className="form-field">
-                <label>Orders to explain: top {topN}</label>
+                <label>Lines per page: {topN}</label>
                 <input
                   type="range"
-                  min={3}
+                  min={1}
                   max={10}
                   step={1}
                   value={topN}
@@ -285,7 +291,7 @@ export default function AdvancedLabView({ filters, llmConfig, sessionId, onOpenL
               <div className="panel-header">
                 <div>
                   <h2 className="panel-title">Primary anomaly drivers</h2>
-                  <p className="panel-sub">Count of flagged orders by root cause</p>
+                  <p className="panel-sub">Flagged lines by estimated driver</p>
                 </div>
               </div>
               {anomLoading ? (
@@ -301,20 +307,32 @@ export default function AdvancedLabView({ filters, llmConfig, sessionId, onOpenL
           <section className="panel">
             <div className="panel-header">
               <div>
-                <h2 className="panel-title">Flagged orders ledger</h2>
-                <p className="panel-sub">Sorted by anomaly severity score (0–100)</p>
+                <h2 className="panel-title">Flagged order lines</h2>
+                <p className="panel-sub">{count ? (offset + 1) + "–" + Math.min(offset + topN, count) + " of " + count + " · Highest severity first" : "No flagged lines"}</p>
               </div>
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
-                disabled={explaining || anomLoading}
+                disabled={!count || explaining || anomLoading}
                 onClick={handleExplainAnomalies}
               >
                 {explaining && <Loader2 size={12} className="spin" />}
-                Explain top {topN} orders
+                Explain this page
               </button>
             </div>
 
+            <div className="anomaly-pages">
+              <button className="btn btn-sm" disabled={!offset || anomLoading || explaining} onClick={() => move(offset-topN)}>Previous</button>
+              <label>Page <input aria-label="Anomaly page" type="number" min="1" max={Math.max(1,Math.ceil(count/topN))}
+                key={offset} defaultValue={1 + offset/topN} disabled={!count || explaining}
+                onKeyDown={e => { if (e.key === "Enter") e.target.blur(); }}
+                onBlur={e => {
+                  const page = Number(e.target.value);
+                  if (Number.isInteger(page) && page >= 1 && page <= Math.ceil(count/topN)) move((page-1)*topN);
+                  else e.target.value = 1 + offset/topN;
+                }}/></label>
+              <button className="btn btn-sm" disabled={offset + topN >= count || anomLoading || explaining} onClick={() => move(offset+topN)}>Next</button>
+            </div>
             {explaining && (
               <div className="status-run" style={{ marginBottom: 12 }}>
                 <Loader2 size={15} className="spin" />
@@ -330,7 +348,7 @@ export default function AdvancedLabView({ filters, llmConfig, sessionId, onOpenL
               </div>
             )}
 
-            {explanation && explanation.method === method && explanation.contamination === contamination && explanation.zThreshold === zThreshold && explanation.topN === topN && !explaining && (
+            {anomData && explanation?.offset === offset && explanation.scope === scope && !explaining && (
               <div
                 style={{
                   marginBottom: 16,

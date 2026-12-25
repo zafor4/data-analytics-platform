@@ -1,3 +1,4 @@
+import useWorkspaceState from "./useWorkspaceState";
 import React, { useEffect, useState } from "react";
 import {
   Activity, BarChart3, ChevronDown, Database, Download, LayoutDashboard, Loader2,
@@ -72,10 +73,10 @@ export default function App() {
   const [error, setError] = useState("");
   const [settings, setSettings] = useState(false);
   const [llm, setLlm] = useState(null);
-  const [history, setHistory] = useState([]);
-  const [turns, setTurns] = useState(0);
-  const [sid] = useState(sessionId);
-  const [collapsed, setCollapsed] = useState(false);
+  const [history, setHistory] = useWorkspaceState("history", []);
+  const [turns, setTurns] = useWorkspaceState("turns", 0);
+  const [sid, setSid] = useState(sessionId);
+  const [collapsed, setCollapsed] = useWorkspaceState("collapsed", false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
@@ -83,6 +84,16 @@ export default function App() {
     sessionStorage.removeItem("meridian_llm_config");
     api.bootstrap().then(data => {
       if (!active) return;
+      const dataset = JSON.stringify([data.dataset_name, data.total_rows, data.filter_options, data.schema.columns]);
+      if (sessionStorage.getItem("meridian_dataset") !== dataset) {
+        sessionStorage.setItem("meridian_dataset", dataset);
+        sessionStorage.removeItem("meridian_filters");
+        Object.keys(sessionStorage).filter(key => key.startsWith("meridian.ui.")).forEach(key => sessionStorage.removeItem(key));
+        sessionStorage.removeItem("meridian_session_id");
+        setSid(sessionId());
+        setHistory([]);
+        setTurns(0);
+      }
       setBootstrap(data);
       setFilters(restoreFilters(data.filter_options));
       setLlm({ ...data.default_llm, api_key: "", timeout_seconds: 45 });

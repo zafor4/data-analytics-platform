@@ -7,6 +7,8 @@
 
 ---
 
+[Assignment checklist and demo plan](docs/assessment.md) · [Report draft](docs/capstone_report.pdf) · [Presentation](docs/presentation.pdf) · [Scope](docs/scope.pdf)
+
 ## Key Capabilities (Tasks A–D)
 
 - **Task A — In-Memory Data Layer & Query Engine (`src/data/`):**
@@ -32,7 +34,7 @@
 
 ## Quickstart Setup
 
-### 1. Create Virtual Environment & Install Pinned Dependencies
+### 1. Create a Python 3.12 environment and install pinned dependencies
 ```bash
 python -m venv .venv
 # Windows PowerShell:
@@ -53,7 +55,7 @@ You can also configure or switch providers live inside the app via **Model setti
 ### 3. Choose a dataset
 
 Starting the server without a CSV creates **Sample sales**, a deterministic 15,000-row dataset covering 2020–2024. To use the 2011–2014 Superstore data instead, run one of the commands below and restart Flask. The loader checks the CSV content before reusing Parquet. Keep the generated .source file next to the CSV so the app can identify its origin.
-To download and normalize the authentic 51,290-row **Global Superstore (D1)** dataset (with PII customer names removed):
+The assessment uses [Global Superstore D1](https://github.com/sa-diq/Global_superstore_analytics/blob/main/Global_Superstore2.csv). The importer omits customer names and postal codes, replaces source customer and order IDs with grouping codes, and removes the temporary download. The resulting table has 17 input fields and 22 cleaned fields. Run this before starting the demo.
 ```bash
 python data/prepare_dataset.py --download-real
 ```
@@ -68,7 +70,7 @@ python server.py
 ```
 Then open **http://127.0.0.1:5000** in your browser.
 
-*(Optional: to rebuild the React frontend after editing `frontend/src/`, run `cd frontend && npm install && npm run build`.)*
+*(Optional: to rebuild the React frontend after editing `frontend/src/`, run `cd frontend && npm ci && npm run build`.)*
 
 ---
 
@@ -109,6 +111,50 @@ The browser checks cover the responsive layout, filters, charts, monitoring, dow
 ### Understanding the metrics
 
 Orders count unique order IDs within each group. An order with multiple categories can contribute to several groups. Overall margin divides total profit by total sales. Sparklines show up to twelve recent months, and the badges compare the latest available month with the preceding month. A margin change is expressed in percentage points. The overview export uses calculated metrics and requires no model.
+
+### Python query interface
+
+```python
+from src.data.loader import build_data_backend
+from src.data.query_engine import QueryEngine
+
+backend = build_data_backend()
+try:
+    engine = QueryEngine(backend)
+    all_regions = engine.direct_aggregation(["region"], "sales")
+    subset = engine.filtered_query(
+        ["region", "product_category"], "profit",
+        categorical_filters={"customer_segment": ["Consumer"]},
+        range_filters={"order_year": (2012, 2014)},
+    )
+    print(subset.df, subset.elapsed_ms)
+    print(backend.schema.to_json())
+finally:
+    backend.close()
+```
+
+Both modes return a QueryResult with a DataFrame, SQL, mode, elapsed milliseconds, row count and active filters. The default outputs are count, sum, mean, min and max. The [D1 schema](docs/schema.json) includes field descriptions and representative values.
+
+### Reproducing the assessment
+
+Use the real D1 import and Python 3.12. Start the compiled dashboard with `PORT=5073 python server.py` on macOS or Linux for the local URL in the report. Rebuild the frontend before collecting fresh screenshots. From another terminal in the repository root with the virtual environment active, run these commands.
+
+```bash
+python benchmarks/perf_benchmark.py
+node frontend/capture-report.mjs
+python docs/build_report.py
+```
+
+With a configured provider, run `python benchmarks/llm_benchmark.py` before rebuilding the PDFs. It makes live requests that may incur provider costs. The ten prompts compare generated tables against independently calculated targets. Review the actual responses, ranking and business claims in the ignored file `docs/live_results.json`. Without that file the report shows pending scores. The report builder checks the dataset identifier before using saved measurements. Team and demo details are in `docs/submission.json`.
+
+### Private assessment deployment
+
+The repository includes a Gunicorn entry point for an authenticated Linux host. Use Python 3.12 and a TLS-terminating reverse proxy. The host should offer an isolated, non-root environment with restricted outbound traffic and no unrelated secrets. The server runs generated code. Do not expose the Flask development server directly.
+
+1. Build from a reviewed GitHub revision with `pip install -r requirements.txt && python data/prepare_dataset.py --download-real` on a clean build filesystem. Include the compiled `frontend/dist` and the prepared data files in the runtime environment. Avoid a second sample-data boot.
+2. Set `DEMO_PASSWORD` and the chosen provider settings in the host's private environment, including its API key where applicable. Use the [Procfile](Procfile) start command with a platform-provided `PORT`. One worker keeps conversation memory together.
+3. Verify `/api/health` reports 51,290 rows. Confirm the dashboard requires authentication. The username is `assessor`. Share credentials privately. This entry point pins inference to the server configuration.
+4. Verify live queries and exports in a separate browser, then put the actual HTTPS URL into `docs/submission.json` and regenerate the PDFs.
 
 ### Local operation
 

@@ -1,3 +1,4 @@
+import useWorkspaceState from "../useWorkspaceState";
 import React, { useEffect, useState } from "react";
 import { Download, FileText, Loader2, ChevronRight, Sparkles, ChartSpline, ScanSearch } from "lucide-react";
 import { api } from "../api";
@@ -13,7 +14,9 @@ const presets = [
 export default function OverviewView({ filters, overviewData, llmConfig, onOpenLlmModal }) {
   const [insightLoading, setInsightLoading] = useState(null);
   const [elapsedSec, setElapsedSec] = useState("0.0");
-  const [insightReport, setInsightReport] = useState(null);
+  const scope = JSON.stringify(filters);
+  const [savedReport, setInsightReport] = useWorkspaceState("briefing", null);
+  const insightReport = savedReport?.scope === scope ? savedReport : null;
   const [insightError, setInsightError] = useState(null);
   const [exportingFmt, setExportingFmt] = useState(null);
 
@@ -31,7 +34,7 @@ export default function OverviewView({ filters, overviewData, llmConfig, onOpenL
     setElapsedSec("0.0");
     try {
       const res = await api.presetInsight(presetKey, filters, llmConfig);
-      setInsightReport({...res, provider: llmConfig.provider});
+      setInsightReport({...res, scope, provider: llmConfig.provider});
     } catch (err) {
       setInsightError(err.message);
     } finally {
@@ -59,10 +62,10 @@ export default function OverviewView({ filters, overviewData, llmConfig, onOpenL
     }
   };
 
-  const [group, setGroup] = useState("Region");
+  const [group, setGroup] = useWorkspaceState("group", "Region");
   const regions = group === "Region";
   const rows = regions ? overviewData.regions : overviewData.category_summary;
-  const [showAll, setShowAll] = useState(false);
+  const [showAll, setShowAll] = useWorkspaceState("showAll", false);
   return <>
     <Performance data={overviewData}/>
     <div className="dashboard-grid">

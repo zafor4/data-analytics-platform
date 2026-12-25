@@ -1,0 +1,417 @@
+{
+  "dataset_name": "Superstore import",
+  "business_context": "Local retail transactions from 2011 to 2014 across 147 countries. Rows are order lines. Count unique order_id values for orders. Sales, profit and shipping_cost are in USD. Discount is a fraction. Overall profit margin is 100 times total profit divided by total sales.",
+  "row_count": 51290,
+  "column_count": 22,
+  "memory_mb": 11.854,
+  "columns": [
+    {
+      "name": "order_id",
+      "dtype": "object",
+      "logical_type": "text",
+      "unique_count": 25035,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "sample_values": [
+        "O000001",
+        "O000002",
+        "O000003",
+        "O000004",
+        "O000005"
+      ],
+      "description": "Order identifier shared by line items of the same order.",
+      "min_value": null,
+      "max_value": null,
+      "mean_value": null
+    },
+    {
+      "name": "order_date",
+      "dtype": "datetime64[ns]",
+      "logical_type": "datetime",
+      "unique_count": 1430,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "sample_values": [
+        "2012-07-31",
+        "2013-02-05",
+        "2013-10-17",
+        "2013-01-28",
+        "2013-11-05"
+      ],
+      "description": "Date the customer placed the order (datetime, YYYY-MM-DD).",
+      "min_value": "2011-01-01",
+      "max_value": "2014-12-31",
+      "mean_value": null
+    },
+    {
+      "name": "ship_date",
+      "dtype": "datetime64[ns]",
+      "logical_type": "datetime",
+      "unique_count": 1464,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "sample_values": [
+        "2012-07-31",
+        "2013-02-07",
+        "2013-10-18",
+        "2013-01-30",
+        "2013-11-06"
+      ],
+      "description": "Date the order was shipped (datetime, YYYY-MM-DD).",
+      "min_value": "2011-01-03",
+      "max_value": "2015-01-07",
+      "mean_value": null
+    },
+    {
+      "name": "ship_mode",
+      "dtype": "category",
+      "logical_type": "categorical",
+      "unique_count": 4,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "sample_values": [
+        "Standard Class",
+        "Second Class",
+        "First Class",
+        "Same Day"
+      ],
+      "description": "Shipping tier: Standard Class, Second Class, First Class, or Same Day.",
+      "min_value": null,
+      "max_value": null,
+      "mean_value": null
+    },
+    {
+      "name": "customer_id",
+      "dtype": "object",
+      "logical_type": "text",
+      "unique_count": 1590,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "sample_values": [
+        "C000001",
+        "C000002",
+        "C000003",
+        "C000004",
+        "C000005"
+      ],
+      "description": "Anonymized unique customer identifier (PII customer names removed).",
+      "min_value": null,
+      "max_value": null,
+      "mean_value": null
+    },
+    {
+      "name": "customer_segment",
+      "dtype": "category",
+      "logical_type": "categorical",
+      "unique_count": 3,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "sample_values": [
+        "Consumer",
+        "Corporate",
+        "Home Office"
+      ],
+      "description": "Customer segment: Consumer, Corporate, or Home Office.",
+      "min_value": null,
+      "max_value": null,
+      "mean_value": null
+    },
+    {
+      "name": "country",
+      "dtype": "category",
+      "logical_type": "categorical",
+      "unique_count": 147,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "sample_values": [
+        "United States",
+        "Australia",
+        "France",
+        "Mexico",
+        "Germany"
+      ],
+      "description": "Country where the order was delivered.",
+      "min_value": null,
+      "max_value": null,
+      "mean_value": null
+    },
+    {
+      "name": "region",
+      "dtype": "category",
+      "logical_type": "categorical",
+      "unique_count": 13,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "sample_values": [
+        "Central",
+        "South",
+        "EMEA",
+        "North",
+        "Africa"
+      ],
+      "description": "Geographic sales region (for example Central, South, Oceania, EMEA, Africa, North Asia).",
+      "min_value": null,
+      "max_value": null,
+      "mean_value": null
+    },
+    {
+      "name": "product_category",
+      "dtype": "category",
+      "logical_type": "categorical",
+      "unique_count": 3,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "sample_values": [
+        "Office Supplies",
+        "Technology",
+        "Furniture"
+      ],
+      "description": "Top-level product category: Technology, Furniture, or Office Supplies.",
+      "min_value": null,
+      "max_value": null,
+      "mean_value": null
+    },
+    {
+      "name": "sub_category",
+      "dtype": "category",
+      "logical_type": "categorical",
+      "unique_count": 17,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "sample_values": [
+        "Binders",
+        "Storage",
+        "Art",
+        "Paper",
+        "Chairs"
+      ],
+      "description": "Granular product sub-category (for example Phones, Chairs, Binders, Storage, Tables, etc.).",
+      "min_value": null,
+      "max_value": null,
+      "mean_value": null
+    },
+    {
+      "name": "sales",
+      "dtype": "float64",
+      "logical_type": "float",
+      "unique_count": 22995,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "sample_values": [
+        2309.65,
+        3709.395,
+        5175.171,
+        2892.51,
+        2832.96
+      ],
+      "description": "Gross order line revenue in USD (float).",
+      "min_value": 0.444,
+      "max_value": 22638.48,
+      "mean_value": 246.4906
+    },
+    {
+      "name": "quantity",
+      "dtype": "int32",
+      "logical_type": "integer",
+      "unique_count": 14,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "sample_values": [
+        7,
+        9,
+        5,
+        8,
+        4
+      ],
+      "description": "Number of product units purchased in the order line (integer).",
+      "min_value": 1,
+      "max_value": 14,
+      "mean_value": 3.4765
+    },
+    {
+      "name": "discount",
+      "dtype": "float64",
+      "logical_type": "float",
+      "unique_count": 27,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "sample_values": [
+        0.0,
+        0.1,
+        0.2,
+        0.4,
+        0.15
+      ],
+      "description": "Fractional discount applied to the order line, from 0.0 (0%) to 0.85 (85%).",
+      "min_value": 0.0,
+      "max_value": 0.85,
+      "mean_value": 0.1429
+    },
+    {
+      "name": "profit",
+      "dtype": "float64",
+      "logical_type": "float",
+      "unique_count": 24575,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "sample_values": [
+        762.1845,
+        -288.765,
+        919.971,
+        -96.54,
+        311.52
+      ],
+      "description": "Net profit or loss in USD for the order line (can be negative on heavily discounted items).",
+      "min_value": -6599.978,
+      "max_value": 8399.976,
+      "mean_value": 28.611
+    },
+    {
+      "name": "shipping_cost",
+      "dtype": "float64",
+      "logical_type": "float",
+      "unique_count": 10037,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "sample_values": [
+        933.57,
+        923.63,
+        915.49,
+        910.16,
+        903.04
+      ],
+      "description": "Logistics and shipping cost in USD (float).",
+      "min_value": 0.0,
+      "max_value": 933.57,
+      "mean_value": 26.3759
+    },
+    {
+      "name": "market",
+      "dtype": "category",
+      "logical_type": "categorical",
+      "unique_count": 7,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "sample_values": [
+        "APAC",
+        "LATAM",
+        "EU",
+        "US",
+        "EMEA"
+      ],
+      "description": "Top-level global market (US, APAC, EU, LATAM, Africa, EMEA, Canada).",
+      "min_value": null,
+      "max_value": null,
+      "mean_value": null
+    },
+    {
+      "name": "order_priority",
+      "dtype": "category",
+      "logical_type": "categorical",
+      "unique_count": 4,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "sample_values": [
+        "Medium",
+        "High",
+        "Critical",
+        "Low"
+      ],
+      "description": "Fulfillment priority tier: Low, Medium, High, or Critical.",
+      "min_value": null,
+      "max_value": null,
+      "mean_value": null
+    },
+    {
+      "name": "order_year",
+      "dtype": "int16",
+      "logical_type": "integer",
+      "unique_count": 4,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "sample_values": [
+        2012,
+        2013,
+        2011,
+        2014
+      ],
+      "description": "Calendar year extracted from order_date (integer).",
+      "min_value": 2011,
+      "max_value": 2014,
+      "mean_value": 2012.7772
+    },
+    {
+      "name": "order_month",
+      "dtype": "object",
+      "logical_type": "categorical",
+      "unique_count": 48,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "sample_values": [
+        "2014-12",
+        "2014-11",
+        "2014-09",
+        "2014-06",
+        "2013-09"
+      ],
+      "description": "Year-Month string extracted from order_date (YYYY-MM).",
+      "min_value": null,
+      "max_value": null,
+      "mean_value": null
+    },
+    {
+      "name": "delivery_days",
+      "dtype": "int16",
+      "logical_type": "integer",
+      "unique_count": 8,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "sample_values": [
+        0,
+        2,
+        1,
+        3,
+        4
+      ],
+      "description": "Number of days elapsed between order_date and ship_date (integer).",
+      "min_value": 0,
+      "max_value": 7,
+      "mean_value": 3.9694
+    },
+    {
+      "name": "profit_margin_pct",
+      "dtype": "float64",
+      "logical_type": "float",
+      "unique_count": 5945,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "sample_values": [
+        33.0,
+        -7.78,
+        17.78,
+        -3.34,
+        11.0
+      ],
+      "description": "Computed percentage (profit / sales * 100), clipped safely when sales == 0.",
+      "min_value": -473.35,
+      "max_value": 50.0,
+      "mean_value": 4.743
+    },
+    {
+      "name": "is_outlier",
+      "dtype": "bool",
+      "logical_type": "boolean",
+      "unique_count": 2,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "sample_values": [
+        false,
+        true
+      ],
+      "description": "Boolean flag marking rows with IQR outliers in sales, profit, or discount.",
+      "min_value": null,
+      "max_value": null,
+      "mean_value": null
+    }
+  ]
+}

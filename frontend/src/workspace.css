@@ -75,6 +75,9 @@ legend { font-size:13px; font-weight:650; padding:14px 0 8px; }
 .text-action { color:var(--accent); font-size:12px; font-weight:600; padding:6px 0; }
 fieldset .text-action { position:absolute; right:0; top:8px; }
 
+.anomaly-pages { display:flex; gap:10px; align-items:center; margin-bottom:14px; font-size:13px; }
+.anomaly-pages input { width:72px; border:1px solid var(--border); border-radius:6px; padding:6px; }
+
 /* Sales overview */
 .panel, .memo-card, .composer-box, .metric-strip { background:white; border:1px solid var(--border);
   box-shadow:0 2px 4px #1a254004; border-radius:14px; }

@@ -1,3 +1,4 @@
+import useWorkspaceState from "../useWorkspaceState";
 import React, { useId, useMemo, useState } from "react";
 import { Banknote, ChartNoAxesCombined, Percent, ShoppingBag } from "lucide-react";
 import PlotlyChart from "./PlotlyChart";
@@ -58,7 +59,7 @@ export function Performance({ data }) {
 }
 
 export function SalesTrend({ monthly }) {
-  const [period, setPeriod] = useState("Monthly");
+  const [period, setPeriod] = useWorkspaceState("period", "Monthly");
   const figure = useMemo(() => {
     const groups = new Map();
     monthly.forEach(({order_month, sales, profit}) => {

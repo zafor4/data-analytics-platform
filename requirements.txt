@@ -10,7 +10,7 @@ python-dotenv==1.1.0
 
 # Visualization & Dashboard UI (Task C — Custom Flask + React Web Application)
 Flask==3.1.0
-flask-cors==5.0.1
+gunicorn==23.0.0
 streamlit==1.44.1
 plotly==6.0.1
 matplotlib==3.10.1

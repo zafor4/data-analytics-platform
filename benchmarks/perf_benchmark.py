@@ -9,6 +9,7 @@ Usage:
 
 from __future__ import annotations
 
+import json
 import sys
 import time
 from pathlib import Path
@@ -85,6 +86,18 @@ def run_benchmark(n_iterations: int = 20) -> None:
     print(f"| Raw CSV + pandas (unoptimized) | {csv_kb:,.1f} | {csv_load_ms:.2f} | {raw_mem_mb:.2f} | {pd_avg:.2f} |")
     print(f"| Snappy Parquet + PyArrow + DuckDB | {pq_kb:,.1f} | {pq_load_ms:.2f} | {arrow_mem_mb:.2f} (Arrow) / {opt_mem_mb:.2f} (pandas) | **{duck_avg:.2f}** |")
 
+    if backend.schema.dataset_name == "Superstore import":
+        evidence = {
+            "rows": len(backend.df), "columns": len(backend.df.columns),
+            "source": RAW_CSV_PATH.with_suffix(".source").read_text().strip(),
+            "iterations": n_iterations, "csv_kb": csv_kb, "parquet_kb": pq_kb,
+            "csv_ms": csv_load_ms, "parquet_ms": pq_load_ms, "raw_mb": raw_mem_mb,
+            "clean_mb": opt_mem_mb, "arrow_mb": arrow_mem_mb,
+            "duck_avg": duck_avg, "duck_max": duck_max, "pandas_avg": pd_avg,
+        }
+        (PROJECT_ROOT / "docs/performance.json").write_text(
+            json.dumps(evidence, default=float, indent=2) + "\n", encoding="utf-8"
+        )
     backend.close()
     if verdict == "FAIL":
         raise SystemExit(1)

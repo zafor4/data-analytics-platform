@@ -164,7 +164,28 @@ FORBIDDEN_AST_NODES = (
 )
 
 
-class SandboxSecurityError(SecurityError if hasattr(__builtins__, "SecurityError") else Exception):
+# Deliberately restrict the pandas/numpy surface. Unknown methods fail closed
+# before either process executes the query.
+ANALYTIC_ATTRIBUTES = set("""
+DataFrame Series Timestamp Timedelta Grouper Index RangeIndex NaT NA nan inf
+concat merge crosstab pivot_table cut qcut to_datetime to_numeric isna notna
+abs add agg aggregate all any argmax argmin as_index ascending assign astype
+at between bool clip columns compare contains copy corr corrwith count cov cummax
+cummin cumprod cumsum date day day_name dayofweek describe diff div drop
+drop_duplicates dropna dt dtype dtypes duplicated empty endswith eq explode fillna
+first floor ge get groupby gt head iat idxmax idxmin iloc index isin isnull
+item items join keys last le len loc log log10 log1p lower lt map mask max mean
+median melt merge min mode month month_name mul name names ndim ne nlargest
+notna notnull nsmallest nunique pct_change period pivot pow prod quantile quarter
+rank reindex rename rename_axis replace resample reset_index rolling round select_dtypes
+set_index shape shift size sort_index sort_values sqrt stack startswith std str
+strftime strip sub sum tail title to_dict to_frame to_list to_numpy to_period
+to_timestamp tolist transpose T unique unstack upper value_counts values var
+week weekday where year year_month zeros minimum maximum average percentile
+""".split())
+
+
+class SandboxSecurityError(Exception):
     """Raised when generated code violates the AST sandbox security policy."""
 
 
@@ -204,6 +225,13 @@ def validate_code_ast(code: str) -> ast.Module:
         raise SyntaxError(f"Generated code contains a syntax error: {exc}") from exc
 
     for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.While, ast.For, ast.Delete, ast.Raise, ast.Try)):
+            raise SandboxSecurityError("Use vectorized pandas expressions.")
+        if isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Name) and node.func.id not in SAFE_BUILTINS:
+                raise SandboxSecurityError("Only approved functions may be called.")
+            if not isinstance(node.func, (ast.Name, ast.Attribute)):
+                raise SandboxSecurityError("Indirect function calls are not allowed.")
         if isinstance(node, FORBIDDEN_AST_NODES):
             raise SandboxSecurityError(
                 f"Blocked forbidden construct '{type(node).__name__}'. "
@@ -220,9 +248,9 @@ def validate_code_ast(code: str) -> ast.Module:
                 raise SandboxSecurityError(
                     f"Blocked dunder attribute access '.{node.attr}' to prevent sandbox escape."
                 )
-            if node.attr in FORBIDDEN_ATTRIBUTES:
+            if node.attr in FORBIDDEN_ATTRIBUTES or node.attr not in ANALYTIC_ATTRIBUTES:
                 raise SandboxSecurityError(
-                    f"Blocked I/O or eval method '.{node.attr}' in sandboxed execution."
+                    f"Blocked unapproved attribute '.{node.attr}' in sandboxed execution."
                 )
 
     return tree

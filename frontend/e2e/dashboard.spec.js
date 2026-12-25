@@ -7,6 +7,19 @@ test.beforeEach(async ({page}) => {
   await expect(page.locator(".trend .main-svg").first()).toBeVisible();
 });
 
+test("chart settings persist and later anomaly pages remain reachable", async ({page}) => {
+  await page.setViewportSize({width:1280, height:900});
+  await page.getByLabel("Trend interval").selectOption("Yearly");
+  await page.getByRole("button",{name:"Monitoring", exact:true}).click();
+  await page.getByRole("button",{name:"2.0×IQR"}).click();
+  await page.getByRole("button",{name:"Next", exact:true}).click();
+  await expect(page.locator("tbody tr").first().locator("td").first()).toHaveText("6");
+  await page.getByRole("button",{name:"Overview", exact:true}).click();
+  await expect(page.getByLabel("Trend interval")).toHaveValue("Yearly");
+  await page.reload();
+  await expect(page.getByLabel("Trend interval")).toHaveValue("Yearly");
+});
+
 test("AI memo keeps its original filters and model after dashboard changes", async ({page}) => {
   let original;
   await page.route("**/api/assistant/query", route => {
@@ -20,6 +33,17 @@ test("AI memo keeps its original filters and model after dashboard changes", asy
   await page.getByText("Model settings", {exact:true}).click();
   await page.getByLabel("Provider", {exact:true}).selectOption("ollama");
   await page.getByRole("button", {name:"Save", exact:true}).click();
+  await page.getByText("Ask AI", {exact:true}).click();
+  await page.route("**/api/insights", route => route.fulfill({json: {
+    title: "Saved briefing", preset_key: "overview", supporting_tables: [],
+    markdown_narrative: "Sample narrative", model: "fixture", elapsed_seconds: 0.2,
+  }}));
+  await page.getByRole("button", {name:"Overview", exact:true}).click();
+  await page.getByText("Executive summary", {exact:true}).click();
+  await expect(page.getByText("Saved briefing")).toBeVisible();
+  await page.getByText("Ask AI", {exact:true}).click();
+  await page.getByRole("button", {name:"Overview", exact:true}).click();
+  await expect(page.getByText("Saved briefing")).toBeVisible();
   await page.getByText("Ask AI", {exact:true}).click();
   await page.locator("textarea").fill("Compare regions");
   await page.getByText("Run query", {exact:true}).click();
@@ -36,6 +60,8 @@ test("AI memo keeps its original filters and model after dashboard changes", asy
   expect(report.llm_label).toContain(original.llm.model);
   await page.getByText("Clear session").click();
   await expect(page.locator(".memo-card")).toHaveCount(0);
+  await page.getByRole("button", {name:"Overview", exact:true}).click();
+  await expect(page.getByText("Saved briefing")).toHaveCount(0);
 });
 
 test("filter, empty state, reset, export and quality", async ({page}) => {

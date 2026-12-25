@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import sys
+from tempfile import TemporaryDirectory
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -336,6 +337,11 @@ def normalize_external_csv(input_path: Path) -> pd.DataFrame:
     if "shipping_cost" not in df.columns:
         df["shipping_cost"] = np.round(np.maximum(2.0, df["sales"].astype(float) * 0.08), 2)
 
+    # Retain grouping relationships, never the original customer/order identifiers.
+    for column, prefix in (("customer_id", "C"), ("order_id", "O")):
+        codes, _ = pd.factorize(df[column], sort=False)
+        df[column] = [f"{prefix}{code + 1:06d}" if code >= 0 else None for code in codes]
+
     base_cols = [
         "order_id",
         "order_date",
@@ -353,7 +359,7 @@ def normalize_external_csv(input_path: Path) -> pd.DataFrame:
         "profit",
         "shipping_cost",
     ]
-    optional_cols = [c for c in ["market", "order_priority", "postal_code"] if c in df.columns]
+    optional_cols = [c for c in ["market", "order_priority"] if c in df.columns]
     return df[base_cols + optional_cols]
 
 
@@ -412,13 +418,19 @@ def main() -> None:
     parser.add_argument("--force", action="store_true", help="Overwrite existing raw CSV.")
     args = parser.parse_args()
 
-    external = args.input
-    if args.download_real:
-        dl_path = RAW_DATA_DIR / "Global_Superstore2_original.csv"
-        download_public_global_superstore(dl_path)
-        external = dl_path
-
-    out = ensure_raw_dataset(external_csv=external, n_rows=args.rows, force=args.force or args.download_real)
+    if args.input and args.download_real:
+        parser.error("Choose either --input or --download-real.")
+    if RAW_CSV_PATH.exists() and not args.force and (args.input or args.download_real):
+        with RAW_CSV_PATH.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        source = RAW_CSV_PATH.with_suffix(".source")
+        if not source.exists() or source.read_text().strip() != f"sample {digest}":
+            parser.error("A local dataset already exists. Use --force to intentionally replace it.")
+    with TemporaryDirectory() as tmp:
+        external = args.input
+        if args.download_real:
+            external = download_public_global_superstore(Path(tmp) / "superstore.csv")
+        out = ensure_raw_dataset(external_csv=external, n_rows=args.rows, force=args.force)
     df = pd.read_csv(out, low_memory=False)
     print(f"Prepared raw dataset at {out} ({len(df):,} rows x {len(df.columns)} columns).")
 
