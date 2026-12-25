@@ -32,6 +32,33 @@ def test_chat_protocols(provider, monkeypatch):
     assert result.truncated and result.provider == provider and result.content == "Answer"
 
 
+def test_groq_connection_uses_server_key(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "openai_compatible")
+    monkeypatch.setenv("OPENAI_COMPAT_BASE_URL", "https://api.groq.com/openai/v1/")
+    monkeypatch.setenv("OPENAI_COMPAT_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setenv("OPENAI_COMPAT_API_KEY", "test-only")
+
+    def post(self, url, *, json, headers):
+        assert url == "https://api.groq.com/openai/v1/chat/completions"
+        assert headers["Authorization"] == "Bearer test-only"
+        assert json["model"] == "openai/gpt-oss-120b"
+        assert json["max_completion_tokens"] == 256 and "max_tokens" not in json
+        assert json["reasoning_effort"] == "low"
+        return httpx.Response(200, json={"choices": [{"message": {"content": "OK"}}]})
+
+    monkeypatch.setattr(httpx.Client, "post", post)
+    result = LLMClient().chat([{"role": "user", "content": "Reply strictly with OK."}], max_tokens=256)
+    assert result.content == "OK"
+
+
+def test_invalid_key_error_does_not_echo_provider_response(monkeypatch):
+    monkeypatch.setattr(httpx.Client, "post", lambda *a, **kw: httpx.Response(401, text="Rejected test-only"))
+    client = LLMClient(LLMConfig(provider="openai_compatible", api_key="test-only"))
+    with pytest.raises(LLMAPIError, match="401") as error:
+        client.chat([{"role": "user", "content": "Reply strictly with OK."}])
+    assert "test-only" not in str(error.value)
+
+
 @pytest.mark.parametrize("failure", ["timeout", "invalid", "http"])
 def test_failed_inference(failure, monkeypatch):
     def post(*args, **kwargs):

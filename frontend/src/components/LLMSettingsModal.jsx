@@ -17,7 +17,7 @@ const PROVIDERS = {
   },
   openai_compatible: {
     label: "OpenAI-Compatible (Groq, OpenRouter, Gemini, LM Studio)",
-    model: "llama-3.3-70b-versatile",
+    model: "openai/gpt-oss-120b",
     base_url: "https://api.groq.com/openai/v1",
     needsKey: true,
   },
@@ -44,6 +44,8 @@ export default function LLMSettingsModal({ open, llmConfig, onSave, onClose, def
 
 
   const meta = PROVIDERS[draft.provider] || PROVIDERS.openai;
+  const hasServerKey = draft.provider === defaults.provider && defaults.is_configured &&
+    draft.base_url === defaults.base_url;
 
   const handleProviderChange = (provider) => {
     const def = PROVIDERS[provider];
@@ -124,7 +126,7 @@ export default function LLMSettingsModal({ open, llmConfig, onSave, onClose, def
                 type="password"
                 value={draft.api_key}
                 onChange={(e) => setDraft({ ...draft, api_key: e.target.value })}
-                placeholder="sk-..."
+                placeholder={hasServerKey ? "Leave blank to use the server key" : "Enter your provider API key"}
               />
             </div>
           )}
@@ -157,8 +159,7 @@ export default function LLMSettingsModal({ open, llmConfig, onSave, onClose, def
             className="btn btn-primary"
             disabled={!draft.model.trim() || !draft.base_url.trim() || draft.timeout_seconds < 10 || draft.timeout_seconds > 120}
             onClick={() => {
-              onSave({...draft, is_configured: Boolean(draft.api_key || draft.provider === "ollama" ||
-                  (draft.provider === defaults.provider && defaults.is_configured && draft.base_url === defaults.base_url))});
+              onSave({...draft, is_configured: Boolean(draft.api_key || draft.provider === "ollama" || hasServerKey)});
               onClose();
             }}
           >

@@ -118,15 +118,22 @@ class LLMClient:
             "Authorization": f"Bearer {self.config.api_key}",
             "Content-Type": "application/json",
         }
-        payload = {
+        payload: Dict[str, Any] = {
             "model": self.config.model,
             "messages": messages,
             "temperature": temperature,
-            "max_tokens": max_tokens,
         }
+        if (self.config.base_url.rstrip("/") == "https://api.groq.com/openai/v1"
+                and self.config.model in {"openai/gpt-oss-120b", "openai/gpt-oss-20b"}):
+            # Reasoning and the final answer share the completion budget on Groq.
+            payload.update(max_completion_tokens=max_tokens, reasoning_effort="low")
+        else:
+            payload["max_tokens"] = max_tokens
         with httpx.Client(timeout=timeout) as client:
             resp = client.post(url, headers=headers, json=payload)
 
+        if resp.status_code == 401:
+            raise LLMAPIError("HTTP 401. Check the API key for the selected model provider.")
         if resp.status_code >= 400:
             raise LLMAPIError(f"HTTP {resp.status_code} from {self.config.provider}: {resp.text[:300]}")
 

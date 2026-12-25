@@ -48,9 +48,11 @@ pip install -r requirements.txt
 ### 2. Configure Your LLM Provider
 Copy `.env.example` to `.env` and set your preferred provider (`openai`, `anthropic`, `openai_compatible`, or local `ollama`):
 ```bash
-cp .env.example .env
+cp -n .env.example .env
 ```
-You can also configure or switch providers live inside the app via **Model settings**.
+For [Groq's Free plan](https://console.groq.com/docs/rate-limits), create a key at [Groq Console](https://console.groq.com/keys). Set `LLM_PROVIDER=openai_compatible` in `.env`, keep the Groq endpoint and `openai/gpt-oss-120b` model from the example, and paste your private key after `OPENAI_COMPAT_API_KEY=`. Restart Flask after saving changes. Keep the key out of Git and screenshots.
+
+Open **Model settings** and select **Test connection**. Leave the API key field blank to use the server key. You can also switch providers here for the current session. The command-line benchmark reads the server settings from the environment.
 
 ### 3. Choose a dataset
 

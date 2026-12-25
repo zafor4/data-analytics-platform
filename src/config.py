@@ -165,7 +165,7 @@ class LLMConfig:
             self.base_url = self.base_url or "https://api.anthropic.com/v1"
         elif self.provider == "openai_compatible":
             self.api_key = self.api_key or os.getenv("OPENAI_COMPAT_API_KEY", "")
-            self.model = self.model or os.getenv("OPENAI_COMPAT_MODEL", "llama-3.3-70b-versatile")
+            self.model = self.model or os.getenv("OPENAI_COMPAT_MODEL", "openai/gpt-oss-120b")
             self.base_url = self.base_url or os.getenv(
                 "OPENAI_COMPAT_BASE_URL", "https://api.groq.com/openai/v1"
             )

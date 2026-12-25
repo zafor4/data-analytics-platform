@@ -355,7 +355,8 @@ def create_app(backend: Optional[DataBackend] = None) -> Flask:
             resp = client.chat(
                 [{"role": "user", "content": "Reply strictly with OK."}],
                 temperature=0.0,
-                max_tokens=16,
+                # Allow reasoning models room to produce the visible reply.
+                max_tokens=256,
             )
             return jsonify(
                 {
