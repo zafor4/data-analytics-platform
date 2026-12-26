@@ -108,3 +108,26 @@ test("narrow screen and model settings", async ({page}) => {
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toBeHidden();
 });
+
+test("failed AI questions can be edited without exporting partial results", async ({page}) => {
+  await page.getByText("Model settings", {exact:true}).click();
+  await page.getByLabel("Provider", {exact:true}).selectOption("ollama");
+  await page.getByRole("button", {name:"Save", exact:true}).click();
+  await page.route("**/api/assistant/query", route => route.fulfill({json:{
+    ...route.request().postDataJSON(), success:false, retried:true,
+    error_message:"The model response was truncated.", result_rows:[{sales:12}]
+  }}));
+  await page.getByText("Ask AI", {exact:true}).click();
+  await expect(page.locator(".starter-item")).toHaveCount(4);
+  await page.getByRole("button", {name:"Multi-step agent"}).click();
+  await page.getByLabel("Analytics question").fill("Show profit by region");
+  await page.getByText("Run query", {exact:true}).click();
+  await expect(page.getByRole("alert")).toContainText("truncated");
+  await expect(page.getByText("Auto-corrected on retry")).toHaveCount(0);
+  await expect(page.getByText("Export PDF")).toHaveCount(0);
+  await page.setViewportSize({width:390, height:844});
+  await page.getByText("Edit question").click();
+  await expect(page.getByLabel("Analytics question")).toHaveValue("Show profit by region");
+  await expect(page.getByLabel("Analytics question")).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});

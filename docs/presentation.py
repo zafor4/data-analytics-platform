@@ -1,6 +1,7 @@
 """Generate the 15-minute team presentation with D1 charts and measured results."""
 from reportlab.pdfgen import canvas
 from reportlab.lib.colors import HexColor
+from statistics import median
 
 
 def presentation(folder, info, df, perf, live, det):
@@ -70,11 +71,14 @@ def presentation(folder, info, df, perf, live, det):
           ("ReAct","Inspect the schema, query data, detect anomalies and select a chart."),
           ("Verification","Open the debug panel and check the evidence behind the answer.")])
     slide(8,"Evaluation","What has been verified?")
-    rows([("Automated checks","53 Python tests and five browser checks passed locally."),
-          ("Live evaluation",f"{live['provider']} / {live['model']}" if live else "Pending a configured provider. Ten reference tables are ready."),
-          ("Scoring","Evaluate returned rows, coverage and Markdown with chart caption."),
-          ("Limitations","No labeled fraud outcomes. Narrative claims require human review."),
-          ("Next steps","Strengthen isolation, test scale and compare model performance.")])
+    questions = live["questions"] if live else []
+    exact = sum(r["success"] and r["accuracy"] == r["completeness"] == 100 and r["format"] for r in questions)
+    provider = "Groq / GPT-OSS 120B" if live and live["model"] == "openai/gpt-oss-120b" else "Live evaluation"
+    rows([("Regression checks","63 Python tests and six browser tests passed locally."),
+          (provider, f"{exact}/{len(questions)} met row accuracy, coverage and formatting criteria." if live else "Pending live results."),
+          ("End-to-end time", f"Median {median(q['seconds'] for q in questions):.1f} s, maximum {max(q['seconds'] for q in questions):.2f} s including provider waits." if live else "Pending timing data."),
+          ("Test design","Only Q10 used conversation history. Every question specified columns."),
+          ("Limitations","Check narrative claims against tables. Anomaly flags need human review.")])
     slide(9,"Discussion","Questions and answers")
     line(48,330,"Which results would change a pricing decision?",27,violet,True)
     line(48,230,info["repository"],19)

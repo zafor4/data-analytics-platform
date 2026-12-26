@@ -56,8 +56,9 @@ class ReActRunResult:
     error_message: Optional[str] = None
 
 
-REACT_SYSTEM_TEMPLATE = """You are an autonomous analytical ReAct agent for the dataset `{dataset_name}`.
-You solve multi-step analytical questions by reasoning step-by-step and calling tools.
+REACT_SYSTEM_TEMPLATE = """You are an analytics tool controller for `{dataset_name}`.
+Respond with exactly one tool request and stop. The application will supply a real observation.
+Never simulate an observation or emit multiple actions. Only conclude after receiving verified data.
 
 === DATASET SCHEMA SUMMARY ===
 {schema_block}
@@ -67,7 +68,7 @@ You solve multi-step analytical questions by reasoning step-by-step and calling 
 === AVAILABLE TOOLS ===
 1. `inspect_schema`
    - Input: comma-separated column names (or `all`)
-   - Purpose: Inspect exact distinct values, min/max, and null counts before writing queries.
+   - Purpose: Check column names, types and sample values before writing queries.
 2. `query_data`
    - Input: executable Python/pandas code using `df`, `pd`, `np` that assigns the output to `result` (NO imports, NO file/network access, NO dunders).
    - Purpose: Run aggregations, filters, rankings, or comparisons on the live dataset.
@@ -82,17 +83,16 @@ You solve multi-step analytical questions by reasoning step-by-step and calling 
 On EVERY turn, respond using ONE of these two exact formats:
 
 Format A (call a tool):
-Thought: <brief reasoning about what you need to check or compute next>
+Thought: <short label for the operation>
 Action: <one of: inspect_schema | query_data | detect_anomalies | visualize_result>
 Action Input: <input for the tool; for query_data put code inside ```python ... ``` or plain code>
 
 Format B (when you have enough verified tool observations to answer completely):
-Thought: <final synthesis reasoning>
-Final Answer: <well-structured Markdown answer citing only verified numbers from Observations>
+Final Answer: <up to 120 words in Markdown citing only verified numbers from Observations>
 
 Rules:
-- Never fabricate data; always call `query_data` or `detect_anomalies` first.
-- Keep tool chains focused (typically 2-4 steps). Call `visualize_result` before `Final Answer` whenever a chart strengthens the answer.
+- Start with query_data or detect_anomalies. Use a tidy DataFrame and observed=True for groups.
+- After retrieving data, call visualize_result if a chart was requested. After the chart is configured, answer.
 """
 
 
@@ -148,6 +148,13 @@ class ReActAnalyticsAgent:
         self.schema = schema
         self.max_steps = max_steps
 
+    def _complete(self, messages: List[Dict[str, str]], temperature: float) -> str:
+        """Never run partial tool instructions or present a cut-off answer as complete."""
+        response = self.llm.chat(messages, temperature=temperature)
+        if response.truncated:
+            raise LLMError("The model response was truncated. Narrow the question or raise the token limit.")
+        return response.content
+
     def run(self, question: str, df: pd.DataFrame) -> ReActRunResult:
         """Execute the Thought -> Action -> Observation loop until Final Answer or max_steps."""
         t_start = time.perf_counter()
@@ -170,7 +177,7 @@ class ReActAnalyticsAgent:
         for step_idx in range(1, self.max_steps + 1):
             step_t0 = time.perf_counter()
             try:
-                resp = self.llm.chat(messages, temperature=0.1)
+                content = self._complete(messages, temperature=0.1)
             except LLMError as exc:
                 return ReActRunResult(
                     question=question,
@@ -184,10 +191,17 @@ class ReActAnalyticsAgent:
                     error_message=str(exc),
                 )
 
-            parsed = _parse_react_response(resp.content)
-            messages.append({"role": "assistant", "content": resp.content})
+            parsed = _parse_react_response(content)
+            messages.append({"role": "assistant", "content": content})
 
             if parsed["type"] == "final":
+                if latest_df is None or not parsed["final_answer"]:
+                    return ReActRunResult(
+                        question=question, success=False, steps=steps,
+                        final_answer="No data-backed answer was produced. Try a more specific question.",
+                        error_message="The agent did not verify its answer against the data.",
+                        total_elapsed_s=round(time.perf_counter() - t_start, 2),
+                    )
                 steps.append(
                     ReActStep(
                         step_number=step_idx,
@@ -219,6 +233,8 @@ class ReActAnalyticsAgent:
             )
             if tool_df is not None:
                 latest_df = tool_df
+                preferred_chart = None
+                chart_caption = ""
             if chart_cfg is not None:
                 preferred_chart = chart_cfg.get("chart_type")
                 chart_caption = chart_cfg.get("caption", chart_caption)
@@ -243,9 +259,12 @@ class ReActAnalyticsAgent:
             }
         )
         try:
-            final_resp = self.llm.chat(messages, temperature=0.15)
-            parsed_final = _parse_react_response(final_resp.content)
-            ans = parsed_final.get("final_answer") or final_resp.content
+            if latest_df is None:
+                raise LLMError("The agent could not retrieve data within the step limit.")
+            final_content = self._complete(messages, temperature=0.15)
+            ans = _parse_react_response(final_content).get("final_answer")
+            if not ans:
+                raise LLMError("The agent did not return a final answer.")
         except LLMError as exc:
             return ReActRunResult(
                 question=question, success=False, steps=steps, result_df=latest_df,
@@ -304,15 +323,22 @@ class ReActAnalyticsAgent:
             slice_df = df
             contamination = 0.02
             try:
-                params = json.loads(action_input) if action_input.strip().startswith("{") else {}
+                params = json.loads(action_input.strip() or "{}")
             except json.JSONDecodeError:
-                params = {}
-            if isinstance(params, dict):
-                contamination = float(params.get("contamination", 0.02))
+                return "ERROR: Supply anomaly filters as a JSON object.", None, None
+            if not isinstance(params, dict):
+                return "ERROR: Supply anomaly filters as a JSON object.", None, None
+            try:
+                contamination = float(params.pop("contamination", 0.02))
                 for col, val in params.items():
-                    if col in slice_df.columns:
-                        slice_df = slice_df[slice_df[col].astype(str) == str(val)]
-            det = detect_anomalies(slice_df, method="isolation_forest", contamination=contamination)
+                    if col not in slice_df.columns:
+                        return f"ERROR: Unknown filter column {col}.", None, None
+                    slice_df = slice_df[slice_df[col].astype(str) == str(val)]
+                if slice_df.empty or not 0 < contamination <= 0.5:
+                    return "ERROR: Check the filters and contamination (0 to 0.5).", None, None
+                det = detect_anomalies(slice_df, method="isolation_forest", contamination=contamination)
+            except (TypeError, ValueError, OverflowError):
+                return "ERROR: Invalid anomaly parameters or insufficient numeric data.", None, None
             cols = [
                 c
                 for c in [

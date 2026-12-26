@@ -260,9 +260,10 @@ def normalize_result_to_dataframe(raw_result: Any) -> pd.DataFrame:
     """Convert a scalar, Series, dict, list, or DataFrame result into a clean pandas DataFrame."""
     if isinstance(raw_result, pd.DataFrame):
         out = raw_result.copy()
-        if not isinstance(out.index, pd.RangeIndex):
-            out = out.reset_index()
-        return out
+        # Sorting and filtering leave unnamed row numbers behind. Keep real
+        # grouping labels, including named integer years and multi-level keys.
+        row_numbers = out.index.name is None and pd.api.types.is_integer_dtype(out.index.dtype)
+        return out.reset_index(drop=row_numbers)
     if isinstance(raw_result, pd.Series):
         name = raw_result.name if raw_result.name is not None else "value"
         return raw_result.reset_index(name=str(name))

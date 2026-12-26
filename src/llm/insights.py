@@ -5,8 +5,7 @@ Implements three mandatory preset analytical workflows:
 2. Trend & Comparison Analysis: temporal YoY/monthly trajectory and regional/category benchmarks.
 3. Anomaly & Outlier Report: IQR financial outliers and extreme loss-making/bulk orders.
 
-Each workflow computes deterministic aggregations first so every number in the
-LLM-authored Markdown report is verified against the active dataset slice.
+Each workflow attaches deterministic tables for checking the generated commentary.
 """
 
 from __future__ import annotations
@@ -36,13 +35,15 @@ class InsightReport:
 
 def compute_overview_tables(df: pd.DataFrame) -> Dict[str, pd.DataFrame]:
     """Compute curated summary, top/bottom N countries, and category distributions."""
+    revenue = float(df.sales.sum())
+    profit = float(df.profit.sum())
     kpis = pd.DataFrame(
         [
             {
                 "Total Orders": int(df["order_id"].nunique()),
-                "Total Sales ($)": round(float(df["sales"].sum()), 2),
-                "Total Profit ($)": round(float(df["profit"].sum()), 2),
-                "Avg Profit Margin (%)": round(float(df["profit_margin_pct"].mean()), 2),
+                "Total Sales ($)": round(revenue, 2),
+                "Total Profit ($)": round(profit, 2),
+                "Overall Profit Margin (%)": round(100 * profit / revenue, 2) if revenue > 0 else 0.0,
                 "Avg Discount (%)": round(float(df["discount"].mean() * 100), 2),
                 "Total Quantity": int(df["quantity"].sum()),
             }
@@ -54,8 +55,8 @@ def compute_overview_tables(df: pd.DataFrame) -> Dict[str, pd.DataFrame]:
             orders=("order_id", "nunique"),
             sales=("sales", "sum"),
             profit=("profit", "sum"),
-            avg_margin_pct=("profit_margin_pct", "mean"),
         )
+        .assign(margin_pct=lambda t: 100 * t.profit / t.sales.where(t.sales > 0))
         .round(2)
         .reset_index()
         .sort_values("sales", ascending=False)
@@ -76,14 +77,15 @@ def compute_overview_tables(df: pd.DataFrame) -> Dict[str, pd.DataFrame]:
 
 
 def compute_trend_comparison_tables(df: pd.DataFrame) -> Dict[str, pd.DataFrame]:
-    """Compute YoY growth trajectory and Regional × Segment comparison tables."""
+    """Compute year-on-year growth and regional and sub-category comparisons."""
+    df = df.assign(discount_pct=df.discount * 100)
     yearly = (
         df.groupby("order_year", observed=True)
         .agg(
             orders=("order_id", "nunique"),
             sales=("sales", "sum"),
             profit=("profit", "sum"),
-            avg_discount=("discount", "mean"),
+            avg_discount_pct=("discount_pct", "mean"),
         )
         .round(2)
         .reset_index()
@@ -97,9 +99,9 @@ def compute_trend_comparison_tables(df: pd.DataFrame) -> Dict[str, pd.DataFrame]
             orders=("order_id", "nunique"),
             sales=("sales", "sum"),
             profit=("profit", "sum"),
-            avg_margin_pct=("profit_margin_pct", "mean"),
-            avg_discount=("discount", "mean"),
+            avg_discount_pct=("discount_pct", "mean"),
         )
+        .assign(margin_pct=lambda t: 100 * t.profit / t.sales.where(t.sales > 0))
         .round(2)
         .reset_index()
         .sort_values("sales", ascending=False)
@@ -107,7 +109,7 @@ def compute_trend_comparison_tables(df: pd.DataFrame) -> Dict[str, pd.DataFrame]
 
     subcat_margin = (
         df.groupby("sub_category", observed=True)
-        .agg(sales=("sales", "sum"), profit=("profit", "sum"), avg_discount=("discount", "mean"))
+        .agg(sales=("sales", "sum"), profit=("profit", "sum"), avg_discount_pct=("discount_pct", "mean"))
         .round(2)
         .reset_index()
         .sort_values("profit", ascending=False)
@@ -117,7 +119,7 @@ def compute_trend_comparison_tables(df: pd.DataFrame) -> Dict[str, pd.DataFrame]
         "Regional Comparison": regional,
         "Sub-Category Profitability (Top & Bottom)": pd.concat(
             [subcat_margin.head(5), subcat_margin.tail(5)], ignore_index=True
-        ),
+        ).drop_duplicates(),
     }
 
 
@@ -155,8 +157,8 @@ def compute_anomaly_tables(df: pd.DataFrame) -> Dict[str, pd.DataFrame]:
 
     return {
         "IQR Outlier Summary": summary,
-        "Top 8 Most Severe Loss Orders": worst_losses,
-        "Top 8 Largest Sales Orders": largest_orders,
+        "Lowest Profit Order Lines": worst_losses,
+        "Highest Sales Order Lines": largest_orders,
     }
 
 

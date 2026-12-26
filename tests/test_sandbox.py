@@ -5,7 +5,16 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from src.llm.sandbox import execute_sandboxed_code
+from src.llm.sandbox import execute_sandboxed_code, normalize_result_to_dataframe
+
+
+def test_ranked_results_keep_group_labels_without_row_numbers(sample_df):
+    ranked = sample_df.sort_values("profit").head(2)
+    assert list(normalize_result_to_dataframe(ranked)) == list(sample_df)
+    grouped = sample_df.groupby("region")[["profit"]].sum()
+    assert list(normalize_result_to_dataframe(grouped)) == ["region", "profit"]
+    by_year = pd.DataFrame({"sales": [12]}, index=pd.Index([2013], name="year"))
+    assert normalize_result_to_dataframe(by_year).iloc[0].year == 2013
 
 
 @pytest.fixture

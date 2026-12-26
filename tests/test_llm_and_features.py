@@ -8,12 +8,13 @@ from typing import Dict, List
 import pandas as pd
 import pytest
 
-from src.advanced.anomaly import detect_anomalies
+from src.advanced.anomaly import detect_anomalies, explain_anomalies_with_llm
 from src.advanced.react_agent import ReActAnalyticsAgent
 from src.config import LLMConfig
 from src.data.loader import build_data_backend
-from src.llm.client import LLMClient, LLMEmptyResponseError, LLMResponse
+from src.llm.client import LLMClient, LLMEmptyResponseError, LLMError, LLMResponse
 from src.llm.memory import ConversationMemory, ConversationTurn
+from src.llm.insights import compute_overview_tables, compute_trend_comparison_tables
 from src.llm.pipeline import NLQueryPipeline
 from src.llm.prompts import identify_referenced_columns
 from src.viz.auto_chart import recommend_chart_type, render_ai_chart
@@ -244,3 +245,45 @@ def test_d4_react_agent_multi_step_reasoning(backend) -> None:
     assert {"inspect_schema", "query_data", "visualize_result", "final_answer"}.issubset(tools_used)
     assert run.result_df is not None and len(run.result_df) == 3
     assert run.recommended_chart_type == "bar"
+
+
+@pytest.mark.parametrize("step", ["tool", "final", "limit"])
+def test_agent_rejects_truncated_responses(backend, step):
+    query = "Action: query_data\nAction Input: result = df.head(3)"
+    partial = query if step == "tool" else "Final Answer: Some incomplete"
+    responses = [LLMResponse(partial, "mock", "openai", "length", True, .01)]
+    if step != "tool":
+        responses.insert(0, LLMResponse(query, "mock", "openai", "stop", False, .01))
+    agent = ReActAnalyticsAgent(ScriptedMockLLM(responses), backend.schema, 1 if step == "limit" else 3)
+    result = agent.run("Show orders", backend.df)
+    assert not result.success and "truncated" in result.error_message
+    assert len(result.steps) == (0 if step == "tool" else 1)
+
+
+def test_agent_rejects_unsupported_claim_and_bad_filters(backend):
+    response = LLMResponse("Final Answer: Sales rose.", "mock", "openai", "stop", False, .01)
+    agent = ReActAnalyticsAgent(ScriptedMockLLM([response]), backend.schema)
+    assert not agent.run("What happened?", backend.df).success
+    for params in ['{"region": "nowhere"}', '{"contamination": "bad"}', '{"typo": 0}', '{']:
+        observation, table, _ = agent._execute_tool("detect_anomalies", params, backend.df, None)
+        assert observation.startswith("ERROR") and table is None
+
+
+def test_preset_margins_agree_with_dashboard():
+    df = pd.DataFrame({"sales":[10., 90.], "profit":[5., 9.], "quantity":[1, 1],
+                       "region":["West"] * 2, "country":["Canada"] * 2, "order_id":["a", "a"],
+                       "product_category":["A"] * 2, "sub_category":["B"] * 2,
+                       "order_year":[2014, 2014], "discount":[0.1, 0.2]})
+    summary = compute_overview_tables(df)
+    trend = compute_trend_comparison_tables(df)
+    assert summary["KPI Summary"].iloc[0]["Overall Profit Margin (%)"] == 14
+    assert summary["Category Breakdown"].iloc[0].margin_pct == 14
+    assert trend["Regional Comparison"].iloc[0].margin_pct == 14
+    assert trend["Yearly Trend"].iloc[0].avg_discount_pct == 15
+    assert len(trend["Sub-Category Profitability (Top & Bottom)"]) == 1
+
+
+def test_truncated_anomaly_explanation_is_actionable(backend):
+    client = ScriptedMockLLM([LLMResponse("Partial", "mock", "openai", "length", True, .01)])
+    with pytest.raises(LLMError, match="truncated"):
+        explain_anomalies_with_llm(detect_anomalies(backend.df, method="iqr"), client, top_n=2)

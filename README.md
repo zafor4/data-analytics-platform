@@ -87,6 +87,9 @@ python benchmarks/perf_benchmark.py
 
 # Run Task B5 / Milestone M3 10-question live LLM evaluation
 python benchmarks/llm_benchmark.py
+
+# Run live preset, anomaly, chart, reset and agent checks
+python benchmarks/live_features.py
 ```
 
 ---
@@ -147,9 +150,11 @@ node frontend/capture-report.mjs
 python docs/build_report.py
 ```
 
-With a configured provider, run `python benchmarks/llm_benchmark.py` before rebuilding the PDFs. It makes live requests that may incur provider costs. The ten prompts compare generated tables against independently calculated targets. Review the actual responses, ranking and business claims in the ignored file `docs/live_results.json`. Without that file the report shows pending scores. The report builder checks the dataset identifier before using saved measurements. Team and demo details are in `docs/submission.json`.
+Both live scripts send limited data previews to the configured provider and use its quota. Review rankings, numerical claims and captions in the ignored files `docs/live_results.json` and `docs/live_features.json`. Keep these files private. Rebuilding the report publishes only the question text, timing and scores in [evaluation.json](docs/evaluation.json). The builder checks the dataset and questions and falls back to those saved measurements when private responses are absent. Team and demo details are in `docs/submission.json`.
 
 ### Private assessment deployment
+
+The [Render Blueprint](render.yaml) prepares a free Python web service with automatic deployment disabled. To publish later, connect the repository as a Blueprint and enter `OPENAI_COMPAT_API_KEY` and a unique `DEMO_PASSWORD` in the host's secret settings. Check resource usage during a full query and export before the demonstration. See [Render's Blueprint reference](https://render.com/docs/blueprint-spec) and [free service limits](https://render.com/docs/free).
 
 The repository includes a Gunicorn entry point for an authenticated Linux host. Use Python 3.12 and a TLS-terminating reverse proxy. The host should offer an isolated, non-root environment with restricted outbound traffic and no unrelated secrets. The server runs generated code. Do not expose the Flask development server directly.
 

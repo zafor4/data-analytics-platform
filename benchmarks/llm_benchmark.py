@@ -97,7 +97,9 @@ def run_llm_benchmark():
             contract = " Return exactly these columns in this order: " + ", ".join(expected.columns) + "."
             result = pipeline.run(question + contract, backend.df)
             score = grade(result, expected)
-            row = dict(id=i, question=question, **score, success=result.success,
+            row = dict(id=i, question=question, prompt=question + contract, **score, success=result.success,
+                       error=result.error_message, initial_error=result.initial_error,
+                       phases=result.phase_timings_s, truncated=result.truncated_warning,
                        seconds=result.total_elapsed_s, retried=result.retried,
                        code=result.generated_code, answer=result.answer_markdown if result.success else "",
                        caption=result.caption, expected=expected.round(2).to_dict("records"),
@@ -105,11 +107,15 @@ def run_llm_benchmark():
                        if result.result_df is not None else [])
             records.append(row)
             print(f"Q{i} {score} ({result.total_elapsed_s:.2f}s)", flush=True)
+            if i == 1 and not result.success and not result.generated_code:
+                raise SystemExit("First request failed before code generation. Check the provider and quota.")
         if not any(r["code"] for r in records):
             raise SystemExit("No generated code received. Check the provider connection.")
         evidence = {"provider": cfg.provider, "model": cfg.model, "rows": len(backend.df),
                     "source": (ROOT / "data/raw/global_ecommerce_sales.source").read_text().strip(),
                     "questions": records}
+        if RESULT_FILE.exists():
+            RESULT_FILE.replace(RESULT_FILE.with_name("live_results.previous.json"))
         RESULT_FILE.write_text(json.dumps(evidence, indent=2, default=str), encoding="utf-8")
         print("Review the answers and business claims in", RESULT_FILE)
     finally:

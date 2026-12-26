@@ -1,15 +1,15 @@
 import useWorkspaceState from "../useWorkspaceState";
 import React, { useEffect, useState } from "react";
-import { CornerDownLeft, Download, FileText, Loader2, RotateCcw } from "lucide-react";
+import { ArrowUpRight, ChartNoAxesCombined, CornerDownLeft, Download, FileText, Globe2, Layers, Loader2, Package, RotateCcw, Sparkles } from "lucide-react";
 import { api } from "../api";
 import MarkdownView from "../components/MarkdownView";
 import PlotlyChart from "../components/PlotlyChart";
 
 const STARTER_QUESTIONS = [
-  "Which region has the highest total revenue and average margin?",
-  "Show yearly turnover and earnings trends for the selected years.",
-  "Compare the top 8 sub-categories by net profit and average discount.",
-  "Break down the leading region by product category and profit margin.",
+  [Globe2, "Regional sales", "Which region leads in revenue, and what is its profit margin?"],
+  [ChartNoAxesCombined, "Yearly trends", "Show total revenue and profit by year."],
+  [Package, "Product mix", "Rank the top eight sub-categories by profit and show their average discount."],
+  [Layers, "Customer segments", "Compare units sold and total sales across customer segments."],
 ];
 
 export default function AssistantView({
@@ -65,6 +65,7 @@ export default function AssistantView({
         ...prev,
       ]);
     } catch (err) {
+      setQuestion(clean);
       setError(err.message);
     } finally {
       setRunning(false);
@@ -169,7 +170,13 @@ export default function AssistantView({
           askQuestion();
         }}
       >
+        <div className="query-context">
+          <Sparkles size={16} aria-hidden="true"/>
+          <strong>{mode === "react" ? "Multi-step analysis" : "Data question"}</strong>
+          <span>{filters.year_min} – {filters.year_max} · Current filters</span>
+        </div>
         <textarea
+          aria-label="Analytics question"
           className="composer-textarea"
           rows={2}
           value={question}
@@ -180,7 +187,7 @@ export default function AssistantView({
               askQuestion();
             }
           }}
-          placeholder="Ask a question about the filtered orders (Enter to run, Shift+Enter for new line)..."
+          placeholder="Which product categories earn the most profit?"
           disabled={running}
         />
 
@@ -190,6 +197,8 @@ export default function AssistantView({
               <button
                 type="button"
                 className={mode === "pipeline" ? "active" : ""}
+                aria-pressed={mode === "pipeline"}
+                disabled={running}
                 onClick={() => setMode("pipeline")}
               >
                 Direct query
@@ -197,6 +206,8 @@ export default function AssistantView({
               <button
                 type="button"
                 className={mode === "react" ? "active" : ""}
+                aria-pressed={mode === "react"}
+                disabled={running}
                 onClick={() => setMode("react")}
               >
                 Multi-step agent
@@ -208,7 +219,7 @@ export default function AssistantView({
             </span>
 
             {history.length > 0 && (
-              <button type="button" className="btn btn-sm btn-quiet" onClick={handleReset}>
+              <button type="button" className="btn btn-sm btn-quiet" disabled={running} onClick={handleReset}>
                 <RotateCcw size={12} /> Clear session
               </button>
             )}
@@ -225,15 +236,20 @@ export default function AssistantView({
           </button>
         </div>
       </form>
+      <div className="query-hint">
+        <span>{mode === "react" ? "The agent can inspect fields, query sales, flag anomalies and make a chart." :
+          "Ask a question or follow up on one of your last five answers."}</span>
+        <span>Enter to run · Shift + Enter for a new line</span>
+      </div>
 
       {/* Starter Questions (only prominent before first query, compact otherwise) */}
       {history.length === 0 && !running && (
         <div>
           <div style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-muted)", marginBottom: 8 }}>
-            Sample questions
+            Select a question to run it
           </div>
           <div className="starter-grid">
-            {STARTER_QUESTIONS.map((q) => (
+            {STARTER_QUESTIONS.map(([Icon, label, q]) => (
               <button
                 key={q}
                 type="button"
@@ -241,7 +257,8 @@ export default function AssistantView({
                 disabled={running}
                 onClick={() => askQuestion(q)}
               >
-                {q}
+                <strong><Icon size={17} aria-hidden="true"/>{label}<ArrowUpRight size={15} aria-hidden="true"/></strong>
+                <span>{q}</span>
               </button>
             ))}
           </div>
@@ -249,7 +266,7 @@ export default function AssistantView({
       )}
 
       {running && (
-        <div className="status-run">
+        <div className="status-run" role="status">
           <Loader2 size={15} className="spin" />
           <span>
             {mode === "react" ? "Running multi-step agent..." : "Generating query & analyzing results..."} ·{" "}
@@ -259,7 +276,7 @@ export default function AssistantView({
       )}
 
       {error && (
-        <div className="notice notice-error">
+        <div className="notice notice-error" role="alert">
           <span>{error}</span>
         </div>
       )}
@@ -272,7 +289,7 @@ export default function AssistantView({
             <div className="memo-meta">
               <span className="tag">{entry.mode === "react" ? "Multi-step agent" : "Direct query"}</span>
               <span className="mono">{entry.total_elapsed_s}s</span>
-              {entry.retried && <span className="tag tag-teal">Auto-corrected on retry</span>}
+              {entry.retried && entry.success && <span className="tag tag-teal">Auto-corrected on retry</span>}
               {entry.identified_columns?.length > 0 && (
                 <span>
                   Fields: <span className="mono">{entry.identified_columns.join(", ")}</span>
@@ -287,10 +304,19 @@ export default function AssistantView({
             </div>
           )}
 
-          <MarkdownView content={entry.answer_markdown} />
+          {entry.success === false ? (
+            <div className="notice notice-error" role="alert">
+              <span>{entry.error_message || "The model could not finish this analysis."}</span>
+              <button type="button" className="btn btn-sm" disabled={running} onClick={() => {
+                setQuestion(entry.question);
+                setMode(entry.mode);
+                document.querySelector(".composer-textarea")?.focus();
+              }}>Edit question</button>
+            </div>
+          ) : <MarkdownView content={entry.answer_markdown} />}
 
           {/* Result Visualization + Manual Override */}
-          {entry.result_rows?.length > 0 && (
+          {entry.success !== false && entry.result_rows?.length > 0 && (
             <div style={{ marginTop: 18, paddingTop: 16, borderTop: "1px solid var(--border)" }}>
               <div className="panel-header" style={{ marginBottom: 10 }}>
                 <span style={{ fontSize: 12, color: "var(--ink-muted)" }}>
@@ -402,7 +428,7 @@ export default function AssistantView({
               <div className="disclosure-body">
                 {entry.retried && entry.initial_error && (
                   <div className="notice" style={{ marginBottom: 8 }}>
-                    <span>Initial error resolved on retry: {entry.initial_error}</span>
+                    <span>Initial error: {entry.initial_error}</span>
                   </div>
                 )}
                 <pre className="code-block">{entry.generated_code}</pre>
@@ -447,7 +473,7 @@ export default function AssistantView({
             </details>
           )}
 
-          <div className="memo-footer">
+          {entry.success !== false && <div className="memo-footer">
             <span style={{ fontSize: 12, color: "var(--ink-muted)" }}>
               {entry.filters.year_min} – {entry.filters.year_max} · {entry.modelLabel} · Original filters included
             </span>
@@ -471,7 +497,7 @@ export default function AssistantView({
                 Export Word
               </button>
             </div>
-          </div>
+          </div>}
         </article>
       ))}
     </div>

@@ -130,7 +130,19 @@ class LLMClient:
         else:
             payload["max_tokens"] = max_tokens
         with httpx.Client(timeout=timeout) as client:
-            resp = client.post(url, headers=headers, json=payload)
+            deadline = time.monotonic() + timeout
+            for attempt in range(3):
+                resp = client.post(url, headers=headers, json=payload)
+                if resp.status_code != 429:
+                    break
+                try:
+                    delay = float(resp.headers.get("retry-after", "5")) + 1
+                except ValueError:
+                    delay = 6
+                if attempt == 2 or not 0 < delay < deadline - time.monotonic():
+                    raise LLMAPIError("HTTP 429. Provider rate limit reached. Wait before retrying.")
+                time.sleep(delay)
+                client.timeout = max(0.1, deadline - time.monotonic())
 
         if resp.status_code == 401:
             raise LLMAPIError("HTTP 401. Check the API key for the selected model provider.")

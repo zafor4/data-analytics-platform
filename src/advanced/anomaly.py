@@ -18,7 +18,7 @@ from sklearn.ensemble import IsolationForest
 from sklearn.preprocessing import StandardScaler
 
 from src.data.profiler import detect_iqr_outliers_mask
-from src.llm.client import LLMClient
+from src.llm.client import LLMClient, LLMError
 from src.llm.insights import _df_to_markdown_safe
 
 ANOMALY_FEATURES: List[str] = [
@@ -215,10 +215,10 @@ def explain_anomalies_with_llm(
 
     system_msg = (
         "You are a senior retail finance & risk analyst explaining ML-flagged transaction "
-        "anomalies to business stakeholders. Write clear, structured Markdown. For EACH "
-        "flagged line in the table, give its rank and order ID and explain: (1) what makes it anomalous compared to its "
-        "category baseline, (2) likely operational/pricing root cause, and (3) concrete "
-        "remediation action. Finish with a concise Risk & Guardrail Summary."
+        "anomalies to business stakeholders. Use a single Markdown bullet per flagged line, "
+        "at most 45 words each. Include rank and exact order ID, compare one supplied value "
+        "to its category baseline, suggest a possible cause and one action to verify it. "
+        "Use only supplied numbers. Discounts are fractions. Finish with one short recommendation."
     )
     user_msg = (
         f"Detection Method: {detection.method} | Total Rows Scanned: {detection.total_rows:,} | "

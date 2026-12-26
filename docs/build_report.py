@@ -1,6 +1,7 @@
 """Build the one-page scope and section 6 report from local D1 evidence."""
 import json
 import sys
+from statistics import median
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -96,11 +97,22 @@ def build(be):
     df = be.df
     info = json.loads((HERE / "submission.json").read_text())
     perf = json.loads((HERE / "performance.json").read_text())
-    live = json.loads(RESULT_FILE.read_text()) if RESULT_FILE.exists() else None
+    summary = HERE / "evaluation.json"
+    evidence = RESULT_FILE if RESULT_FILE.exists() else summary
+    live = json.loads(evidence.read_text()) if evidence.exists() else None
     source = RAW_CSV_PATH.with_suffix(".source").read_text().strip()
     assert be.schema.dataset_name == "Superstore import" and perf["source"] == source
     if live:
-        assert live["source"] == source and [r["question"] for r in live["questions"]] == QUESTIONS
+        assert live["source"] == source and live["rows"] == len(df)
+        assert [r["question"] for r in live["questions"]] == QUESTIONS
+        if evidence == RESULT_FILE:
+            # Share only the measurements. Keep prompts, generated code and data previews private.
+            public = {key: live[key] for key in ("provider", "model", "rows", "source")}
+            public["questions"] = [
+                {key: row[key] for key in ("id", "question", "accuracy", "completeness", "format",
+                                          "success", "seconds", "retried")}
+                for row in live["questions"]]
+            summary.write_text(json.dumps(public, indent=2) + "\n")
     (HERE / "schema.json").write_text(be.schema.to_json() + "\n")
     team = "  /  ".join(info["team"]) or "Pending team names and student IDs"
     local = info["demo_url"].startswith(("http://127.", "http://localhost"))
@@ -147,14 +159,25 @@ def build(be):
     b.body(("Local demo   " if local else "Deployed demo   ") + (info["demo_url"] or "Pending a verified deployment URL"))
     b.body("Submission date   " + (info["submission_date"] or "Pending team confirmation"))
     if pending:
-        b.body("Working draft. Verify hosted access and complete the live evaluation before final submission.", 10, TEAL)
+        b.body("Working draft. " + ("Hosted access remains to be verified. " if local else "") +
+               ("Live evaluation is complete." if live else "Live evaluation remains outstanding."), 10, TEAL)
 
-    model = (live["provider"]+" / "+live["model"]) if live else "OpenAI / gpt-4o-mini (configured default, live evaluation pending)"
+    model = ("GPT-OSS 120B on Groq" if live and live["model"] == "openai/gpt-oss-120b"
+             else live["provider"]+" / "+live["model"] if live else "pending live evaluation")
+    if live:
+        measured = live["questions"]
+        passed = sum(r["success"] and r["accuracy"] == 100 and r["completeness"] == 100
+                     and r["format"] for r in measured)
+        latency = [r["seconds"] for r in measured]
+        retries = sum(r["retried"] for r in measured)
+        result_line = f"{passed} of {len(measured)} live questions met all three scoring criteria."
+    else:
+        result_line = "Live scores are pending."
     b.page("02   /   Abstract     +     03   /   Introduction", "Revenue, margin and discount exposure")
     b.head("Abstract")
     b.body("Meridian connects a retail dataset to a natural-language query engine and interactive dashboard. "
            "DuckDB filters the data, pandas computes results and a model supplies explanations. "
-           f"The selected model is {model}. Across {perf['iterations']} filtered aggregations, the slowest query "
+           f"The selected model is {model}. {result_line} Across {perf['iterations']} filtered aggregations, the slowest query "
            f"took {perf['duck_max']:.2f} ms. Discount and line margin have a Pearson correlation of "
            f"{df.discount.corr(df.profit_margin_pct):.2f}. This association motivates a closer look at product mix. "
            "Isolation Forest and a four-tool agent support that investigation.")
@@ -243,9 +266,9 @@ def build(be):
 
     b.page("06   /   Task B", "How a question becomes a query")
     b.head("Provider and prompt design")
-    b.body(f"Model selection   {model}. The default supports a compact request-response workflow over HTTP. "
-           "A custom httpx client makes provider errors, timing and truncation explicit. Local Ollama can keep "
-           "model inference on the same machine. The application uses no chatbot framework.")
+    b.body(f"We selected {model}. Groq provides hosted inference within a free quota and avoids a large "
+           "local model download. The custom httpx client handles timeouts, truncation and bounded waits "
+           "for rate limits. The trade-offs are provider latency and sending limited data previews off-device.")
     b.body("The prompt includes column types, representative values, business definitions and aliases. "
            "Exact schema names take precedence when market and region are both present. The question receives "
            "a deterministic column hint. These examples show the matcher output on the active schema.")
@@ -288,6 +311,9 @@ def build(be):
         b.body(f"{i+1}.  {q}",9.3,gap=5)
     b.body("Each prompt specifies output column names. Only Q10 keeps previous context. Its reference filters "
            "to the category identified in Q9. A deque retains five exchanges and session reset empties it.",9.5)
+    if live:
+        b.body(f"{result_line} Median time was {median(latency):.1f} s, ranging from {min(latency):.2f} "
+               f"to {max(latency):.2f} s including provider waits. Questions requiring code correction: {retries}.",10,INK)
 
     pairs = [
         ("When and where revenue accumulates",
@@ -329,16 +355,21 @@ def build(be):
     b.body("A bounded ReAct loop selects inspect_schema, query_data, detect_anomalies or visualize_result. "
            "Each step feeds a tool observation into the next model call. The debug panel records tool inputs, "
            "observations and elapsed time. The final answer should cite only observed values.")
-    b.body("For a live demonstration, ask the agent to find the lowest-margin category, inspect unusual transactions "
-           "within it and chart profit by sub-category. Check the tool selections and numbers against the filtered dashboard.")
+    b.body("During the D1 live check, the agent called query_data and visualize_result, then named Furniture "
+           f"as the lowest-profit category at USD {ref[8].iloc[0,1]:,.2f}. All three category totals matched. "
+           "A separate explanation included both requested order codes. Proposed causes still require investigation.")
     b.body("Automatic chart choice favors lines for dates, bars for categories, scatter for numeric pairs and tables for "
            "wide results. The user can override it and export an answer with its original filters and chart.")
 
     b.page("09   /   Evaluation     +     10   /   Future work", "Evidence and remaining uncertainty")
     b.head("Verified locally")
-    b.body("The real-data import and overview were checked against direct calculations. The 53 passing Python tests cover "
-           "timeouts, correction, provider protocols, export payloads and both advanced features. Five passing browser tests exercise "
-           "navigation, charts, filters, the anomaly ledger and report metadata. Simulated provider responses are confined to tests.")
+    b.body("The local run passed 63 Python tests, six browser tests and eight live workflow checks. The tests cover "
+           "timeouts, correction, provider protocols, exports and both advanced features. Browser tests exercise "
+           "navigation, charts, filters, the anomaly ledger, failed questions and report metadata. " + result_line)
+    b.body("The first live run exposed two spurious index columns and unsupported percentage claims. We removed "
+           "unnamed row numbers, kept grouping labels, restricted the formatting prompt and reran all ten questions "
+           "with the same scoring rules. On a separate 2014 question the three profits matched, but the model "
+           "named the column total_profit instead of profit. Check labels before reusing a table.")
     b.head("Limits on interpretation")
     b.body("A 2% contamination setting influences the flagged count. Without labeled fraud cases it cannot establish "
            "precision. Discount and profit share a financial relationship. Promotions may target particular countries or products. "
@@ -356,7 +387,7 @@ def build(be):
         b.body(goal,10.5,INK)
     b.head("AI assistance disclosure")
     b.body("OpenAI Codex assisted with code review, implementation, debugging, UI changes, automated testing, "
-           "benchmark design and preparation of this draft. Team members must review the generated material, verify the "
+           "benchmark design and preparation of this report. Team members must review the generated material, verify the "
            "evidence and be able to explain the submitted code independently.")
 
     b.page("11   /   Conclusion     +     12   /   References", "What the evidence supports")
@@ -365,13 +396,14 @@ def build(be):
            f"{ref[9].iloc[0,0]} has the lowest regional profit at USD {ref[9].iloc[0,1]:,.2f}. "
            "Start a review there by separating heavily discounted lines from low-discount lines and comparing freight costs.")
     b.body("The local data layer meets the measured latency target. The dashboard connects transaction-level evidence "
-           "to visual analysis and downloadable reports. Live inference, deployment and the oral demonstration require "
-           "separate checks before assessment.")
+           "to visual analysis and downloadable reports. " + result_line + " The team must verify hosted access and "
+           "demonstrate the system on fresh questions.")
     b.head("Sources and reproducibility")
     for label,url in [
         ("Course assignment, sections 3-8","Capstone_Project_Assignment_AI_Analytics.pdf"),
         ("Source dataset, public Global Superstore CSV mirror","https://github.com/sa-diq/Global_superstore_analytics/blob/main/Global_Superstore2.csv"),
         ("Project source and test suite",info["repository"]),
+        ("Groq inference and service limits","https://console.groq.com/docs/reasoning  |  https://console.groq.com/docs/rate-limits"),
         ("Storage and SQL interfaces","https://duckdb.org/docs/stable/clients/python/overview  |  https://arrow.apache.org/docs/python/"),
         ("Interactive charts and statistical modeling","https://plotly.com/python/  |  https://www.statsmodels.org/"),
         ("Isolation Forest implementation","https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.IsolationForest.html"),

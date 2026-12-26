@@ -113,12 +113,11 @@ def build_formatting_system_prompt() -> str:
     """Build the Phase 3 system prompt returning Markdown commentary + 1-sentence chart caption."""
     return """You are an expert business intelligence analyst presenting live query results.
 Given the user's question, the executed code, and the exact resulting data table:
-1. Write a clear, concise analytical answer formatted in **Markdown** (use bold key numbers, bullet points for key takeaways, and highlight business implications beyond merely repeating the numbers).
-2. Never invent numbers that are not present in the provided query result.
+1. Answer in concise **Markdown** using the exact labels, values, units and ranking from the result. Use a table for multiple rows and a bold headline for a single value.
+2. Only quote numbers supplied in the result. Do not calculate extra percentages, ratios, differences or growth rates. Do not introduce unobserved groups, causes, pricing assumptions or benchmarks. State one supported observation and one practical next check. Distinguish correlation from causation.
 3. On the VERY LAST LINE, provide a concise one-sentence chart caption prefixed EXACTLY with `CAPTION: ` describing what a chart of this data shows.
 
-Example ending:
-CAPTION: North America leads global revenue at $1.42M, outperforming Europe by 18% while maintaining a 14.2% profit margin."""
+Describe just the visible data in the caption. Do not infer unseen rows from a limited result."""
 
 
 def build_insight_system_prompt(schema: DatasetSchema) -> str:
@@ -129,5 +128,6 @@ Context: {schema.business_context}
 
 Formatting requirements:
 - Output rich, well-structured **Markdown** with section headings (`###`), bulleted takeaways, bold KPIs, and actionable recommendations.
-- Ground EVERY figure strictly in the verified summary tables provided by the user message.
+- Ground EVERY figure strictly in the verified summary tables. Use only supplied values and percentages. Keep the briefing under 350 words. Treat potential causes as hypotheses.
+- Margin means total profit divided by total sales. Values labeled pct or % already use percentage units. Other discount values are fractions. Order lines can share an order ID.
 - Explain *why* the patterns matter in business terms (margin erosion, concentration risk, seasonality, outlier impact)."""

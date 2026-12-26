@@ -59,6 +59,21 @@ def test_invalid_key_error_does_not_echo_provider_response(monkeypatch):
     assert "test-only" not in str(error.value)
 
 
+def test_retry_after_is_bounded(monkeypatch):
+    delays = []
+    replies = iter([httpx.Response(429, headers={"retry-after": "2"}),
+                    httpx.Response(200, json={"choices": [{"message": {"content": "OK"}}]}),
+                    httpx.Response(429, headers={"retry-after": "900"})])
+    monkeypatch.setattr("src.llm.client.time.sleep", delays.append)
+    monkeypatch.setattr(httpx.Client, "post", lambda *a, **kw: next(replies))
+    client = LLMClient(LLMConfig(provider="openai_compatible", api_key="test", timeout_seconds=15))
+    messages = [{"role": "user", "content": "Reply strictly with OK."}]
+    assert client.chat(messages).content == "OK"
+    with pytest.raises(LLMAPIError, match="429"):
+        client.chat(messages)
+    assert delays == [3]
+
+
 @pytest.mark.parametrize("failure", ["timeout", "invalid", "http"])
 def test_failed_inference(failure, monkeypatch):
     def post(*args, **kwargs):

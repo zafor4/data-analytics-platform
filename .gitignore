@@ -15,6 +15,8 @@ env/
 
 # Generated artifacts, cached datasets & exports
 docs/live_results.json
+docs/live_results.previous.json
+docs/live_features.json
 *.log
 *.tmp
 data/raw/*.csv

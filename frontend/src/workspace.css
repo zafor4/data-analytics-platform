@@ -124,8 +124,21 @@ fieldset .text-action { position:absolute; right:0; top:8px; }
 .notice,.status-run { gap:10px; flex-wrap:wrap; }
 .empty { text-align:center; padding:65px 18px; }
 .reading-column { max-width:960px; }
-.composer-textarea { min-height:110px; font-size:16px; padding:21px; resize:vertical; }
-.starter-item { border-radius:12px; padding:16px; }
+.composer-box:focus-within { border-color:var(--accent); box-shadow:0 0 0 3px #6254e814; }
+.query-context, .query-hint, .starter-item strong { display:flex; align-items:center; gap:8px; }
+.query-context { padding:18px 20px 0; font-size:13px; flex-wrap:wrap; }
+.query-context svg,.starter-item svg { color:var(--accent); }
+.query-context span,.starter-item svg:last-child { margin-left:auto; }
+.query-context span,.query-hint { font-size:12px; color:var(--ink-muted); }
+.query-hint { margin:-6px 2px 8px; justify-content:space-between; flex-wrap:wrap; line-height:1.5; }
+.composer-textarea { min-height:100px; font-size:16px; padding:17px 20px; resize:vertical; }
+.composer-textarea:focus { outline:none; }
+.starter-grid { gap:12px; }
+.starter-item { display:flex; flex-direction:column; gap:9px; border-radius:12px; padding:18px; line-height:1.5; }
+.starter-item strong { width:100%; color:var(--ink); font-size:14px; font-weight:610; }
+.starter-item:hover:not(:disabled) { border-color:#bbb5fa; background:#fafaff; }
+.memo-question { overflow-wrap:anywhere; }
+.memo-card .panel-header,.memo-footer > div { flex-wrap:wrap; }
 .memo-card { padding:24px; }
 .code-block,.md-prose { overflow:auto; max-width:100%; overflow-wrap:anywhere; }
 
@@ -183,6 +196,10 @@ fieldset .text-action { position:absolute; right:0; top:8px; }
   .trend { padding-inline:10px; }
   .trend h2 { font-size:14px; }
   .memo-card { padding:14px; }
+  .query-hint span:last-child { display:none; }
+  .composer-footer > button { width:100%; justify-content:center; }
+  .query-context { padding:14px 14px 0; }
+  .composer-textarea { padding:14px; }
 }
 @media(max-width:365px) {
   .crumb { font-size:0; }

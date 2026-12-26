@@ -1,0 +1,108 @@
+{
+  "provider": "openai_compatible",
+  "model": "openai/gpt-oss-120b",
+  "rows": 51290,
+  "source": "import 6cac29c92e39622865bb5ccaff7d87fe8c7b601f34f35e4e548c630e9739dcfc",
+  "questions": [
+    {
+      "id": 1,
+      "question": "Which region has the highest total revenue?",
+      "accuracy": 100.0,
+      "completeness": 100.0,
+      "format": true,
+      "success": true,
+      "seconds": 1.84,
+      "retried": false
+    },
+    {
+      "id": 2,
+      "question": "Show total turnover by product category.",
+      "accuracy": 100.0,
+      "completeness": 100.0,
+      "format": true,
+      "success": true,
+      "seconds": 1.74,
+      "retried": false
+    },
+    {
+      "id": 3,
+      "question": "Which five countries generated the most sales in the EU market in 2013 and 2014?",
+      "accuracy": 100.0,
+      "completeness": 100.0,
+      "format": true,
+      "success": true,
+      "seconds": 5.96,
+      "retried": false
+    },
+    {
+      "id": 4,
+      "question": "Show annual earnings in chronological order.",
+      "accuracy": 100.0,
+      "completeness": 100.0,
+      "format": true,
+      "success": true,
+      "seconds": 19.78,
+      "retried": false
+    },
+    {
+      "id": 5,
+      "question": "Rank the five sub-categories with the lowest total profit, worst first.",
+      "accuracy": 100.0,
+      "completeness": 100.0,
+      "format": true,
+      "success": true,
+      "seconds": 10.94,
+      "retried": false
+    },
+    {
+      "id": 6,
+      "question": "Compare average freight cost per order line across shipping methods.",
+      "accuracy": 100.0,
+      "completeness": 100.0,
+      "format": true,
+      "success": true,
+      "seconds": 21.77,
+      "retried": false
+    },
+    {
+      "id": 7,
+      "question": "How many units were sold to each customer segment?",
+      "accuracy": 100.0,
+      "completeness": 100.0,
+      "format": true,
+      "success": true,
+      "seconds": 22.96,
+      "retried": false
+    },
+    {
+      "id": 8,
+      "question": "What is the Pearson correlation between discount and profit for all lines?",
+      "accuracy": 100.0,
+      "completeness": 100.0,
+      "format": true,
+      "success": true,
+      "seconds": 20.79,
+      "retried": false
+    },
+    {
+      "id": 9,
+      "question": "Which product category has the lowest total profit?",
+      "accuracy": 100.0,
+      "completeness": 100.0,
+      "format": true,
+      "success": true,
+      "seconds": 22.23,
+      "retried": false
+    },
+    {
+      "id": 10,
+      "question": "For that category, what are the five regions with the lowest total profit?",
+      "accuracy": 100.0,
+      "completeness": 100.0,
+      "format": true,
+      "success": true,
+      "seconds": 46.98,
+      "retried": true
+    }
+  ]
+}
